@@ -36,3 +36,6 @@ For one project only, clone into `<project>/.claude/skills/`. Then ask Claude Co
 | `scripts/` | the tools; the head of each file says how to use it |
 
 Paths, engine and limits of your own project go into `<project>/.claude/sculpt-project.md`; the skill reads it if it is there.
+
+## License
+[MIT](LICENSE)
