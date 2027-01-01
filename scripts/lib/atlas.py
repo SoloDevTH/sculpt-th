@@ -100,6 +100,6 @@ def paint_set(cells, gain={}):
     im = write(0, L); import cfg; print(os.path.join(cfg.OUT, cfg.ATLAS)); return im
 SETS = {"castle": a1, "trade": a2, "clay": a3, "east": a4, "alpine": a5, "town": a6}
 if __name__ == "__main__":
-    n = sys.argv[1] if len(sys.argv) > 1 else "town"
-    if n not in SETS: sys.exit(__doc__)
+    n = sys.argv[1] if len(sys.argv) > 1 else ""
+    if n not in SETS: sys.exit(print(__doc__) or 2)
     paint_set(SETS[n]()[0])

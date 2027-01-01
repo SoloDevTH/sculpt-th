@@ -1,7 +1,5 @@
-"""The houses one can walk into: <kind>_in.glb, <kind>_hull.glb, <kind>.json.  Form: data/_work/towns/INSIDE.md
-bash ../blend.sh inside.py timber"""
+"""What stands and hangs in rooms: Hull (what stops a walker), floors, stairs, rails, tables, benches, barrels, beds, shelves, cloths, hearths, lamps.  Called as f(k, H, x, y, z, ..) through b.do(f, ..)."""
 import sys, os, math, json, random
-import bpy
 from mathutils import Vector as V, Matrix
 from kit import *
 from parts import *
@@ -24,8 +22,8 @@ class Hull:
     def export(s, path):
         PP, NN = [], []
         for F in s.k.parts.values():
-            for pts, st, c in F:
-                P = [(p[0], p[1], max(getattr(s.k, "lowest", -1.6), p[2])) for p in pts]; T, n = tri(P)
+            for pts, st, c, _ in F:
+                P = [(p[0], p[1], max(getattr(s.k, "lowest", p[2]), p[2])) for p in pts]; T, n = tri(P)
                 for t in T:
                     for i in t: PP.append((P[i][0], P[i][2], -P[i][1])); NN.append((n[0], n[2], -n[1]))
         write_glb(path, [("hull", V((0, 0, 0)), PP, NN, None, None)], {}, None); n = len(PP) // 3; print("[kit] %s %d triangles" % (os.path.basename(path), n), flush=True); return n
@@ -457,7 +455,7 @@ def save(k, H, kind, door, rooms, stairs, w, d, h):
     wins = [{"n": w_["n"], "p": [round(c, 3) for c in w_["p"]], "w": round(w_["w"], 2), "h": round(w_["h"], 2), "out": [round(w_["out"].x, 2), round(w_["out"].y, 2)]} for w_ in k.windows]
     rect = lambda a, b, c, e: [[round(a, 2), round(c, 2)], [round(b, 2), round(c, 2)], [round(b, 2), round(e, 2)], [round(a, 2), round(e, 2)]]
     json.dump({"in": True, "windows": wins, "w": w, "d": d, "h": round(h, 2), "door": door,
-               "axes": "x, y as in Blender: front to -y (glb z = -y); door = [x, y, width, height], sill at 0.18",
+               "axes": "x right, y back: front to -y (glb z = -y); door = [x, y, width, height], sill at 0.18",
                "rooms": [{"k": n, "z": round(z, 2), "h": round(hh, 2), "o": rect(*r)} for n, z, hh, r in rooms],
                "stairs": [{"from": round(a, 2), "to": round(b, 2), "p": [round(x, 2), round(y0_, 2)], "top": [round(x, 2), round(y1_, 2)]} for a, b, x, y0_, y1_ in stairs]},
               open(os.path.join(out, kind + ".json"), "w"), indent=1)

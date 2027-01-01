@@ -1,0 +1,8 @@
+{"h1": {"script": "homes.py", "ref": "drawing.png@225,255,340,410", "in": ["1.2,2.2,2.2,-1.5,.9,-1.5,75"]},
+ "h3": {"script": "homes.py"},
+ "longhall": {"script": "shapes.py"},
+ "gate2": {"script": "shapes.py"},
+ "horse_stand": {"script": "shapes.py"},
+ "horse_graze": {"script": "shapes.py"},
+ "horse_walk": {"script": "shapes.py"},
+ "man": {"script": "shapes.py"}}

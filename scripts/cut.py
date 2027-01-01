@@ -1,19 +1,37 @@
 """python cut.py WORK [list | trim | I,J ..] [--jobs 2]      the steep land of WORK/form.py as real rock: a solid cut by families of leaning joints (masses, slabs, blocks), its skin found on a grid with sharp edges kept.  Without a word: all squares, then the needles off.
 form.py gives  land(x, y) heights (arrays), DOMAIN (x0, x1, y0, y1): the land to be cut, in squares of 40 m.   May give (all with sensible values if left out):
+  (cut.py, ground.py and place.py read the same form.py; WIN, FAR and DOMAIN of all of them: x0, x1, y0, y1)
   SOLIDS bodies of rock (landkit: cliff, row, slab, block)      WATERS [[(x, y, z, half width) ..] ..] brooks      SEA height of the sea      ZMIN rock is cut down to here
   NOROCK [outlines] no rock (the town), ROCKIN [outlines] rock again      WET [(x, y, rx, ry)] rock forced round falls      FANS cones of scree, landkit.cones      fine(x0, y0) -> grid in metres for a square (.55 near the eye, .8, 1.2 far)
   LEV [((size x, y, z), how far the masses stand out, their tilt) ..] the joints from great to small      JOINTS (distance, stand out, depth, bevel) slanting cracks through the masses, or None      TONES tone from piece to piece, a level each
   TURF (limit of slope that carries grass below / above 95 m; higher = less grass)      NOTURF [(x, y, r)]      SNOW dict(from_z, amount, spots) or None      SCREE False: none      AO (shade in clefts, light on open faces)
 writes WORK/out/rock/r_<i>_<j>.npz: P triangles, S tone a corner, K kind of a triangle (0 rock, 1 turf, 2 snow, 3 scree); ground.py WORK rock makes them GLB.  A square of .55 m takes 10 to 40 s."""
-import sys, os, math, numpy as np; os.environ.setdefault("OPENBLAS_NUM_THREADS", "1"); HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [p for p in (HERE, HERE + "/lib") if p not in sys.path]; import landkit; from landkit import *
+import sys, os, math, numpy as np; os.environ.setdefault("OPENBLAS_NUM_THREADS", "1"); HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [p for p in (HERE, HERE + "/lib") if p not in sys.path]; import landkit, contract; from landkit import *
 CH = 40; form = None; O_ = lambda n, d: getattr(form, n, d)
 def setup(work):
     """reads WORK/form.py; everything is written to WORK/out"""
     global form, land, WORK, G, OUT, X0, X1, Y0, Y1, LEV, SNOW, TURF, FANS, SOL, BAND, WATERS, SEA
     WORK = os.path.abspath(work); os.environ["KIT_SET"] = WORK; f = [WORK, WORK + "/spec15"]; f = [d for d in f if os.path.exists(d + "/form.py")]
-    if not f: sys.exit("no form.py in " + WORK)
-    sys.path.insert(0, f[0]); import form as F; form = F; land = F.land; G = WORK + "/out/"; OUT = G + "rock"; os.makedirs(G, exist_ok=True); X0, X1, Y0, Y1 = F.DOMAIN; SEA = O_("SEA", None); WATERS = [[tuple(b) for b in w] for w in O_("WATERS", [])]
+    if not f: sys.exit(print("no form.py in " + WORK) or 2)
+    F = read_form(f[0]); form = F; hasattr(F, "land") or contract.wrong("form.py: land(x, y) -> heights is missing"); land = F.land; X, Y = np.meshgrid(np.arange(3.0), np.arange(3.0))
+    try: k = np.shape(land(X, Y))
+    except Exception as e: contract.wrong("form.py: land(x, y) breaks on arrays: %s: %s" % (type(e).__name__, e))
+    if k != (3, 3): contract.wrong("form.py: land(x, y) must give an array as large as x (np.zeros_like(x) + ..), it gave %s" % (k,))
+    if not hasattr(F, "DOMAIN"): contract.wrong("form.py: DOMAIN = (x0, x1, y0, y1), the land that may be cut, is missing")
+    box("DOMAIN", F.DOMAIN); G = WORK + "/out/"; OUT = G + "rock"; os.makedirs(G, exist_ok=True); X0, X1, Y0, Y1 = F.DOMAIN; SEA = O_("SEA", None); WATERS = [[tuple(b) for b in w] for w in O_("WATERS", [])]
     LEV = O_("LEV", [((21, 15, 44), .34, .30), ((5.5, 5, 15), .16, .20)]); SNOW = O_("SNOW", None); TURF = O_("TURF", (.45, .60)); FANS = O_("FANS", []); SOL = list(O_("SOLIDS", [])); BAND = O_("BAND", 9.0); return form
+def read_form(folder):
+    """form.py of a work folder as a module; what is wrong in it is told in one line"""
+    import importlib; folder in sys.path or sys.path.insert(0, folder)
+    try: return importlib.import_module("form")
+    except Exception as e:
+        import traceback; t = [q for q in traceback.extract_tb(e.__traceback__) if os.path.dirname(os.path.abspath(q.filename)) == os.path.abspath(folder)]; n = t[-1].lineno if t else getattr(e, "lineno", None); contract.wrong("%s%s: %s: %s" % (os.path.basename(t[-1].filename) if t else "form.py", " line %s" % n if n else "", type(e).__name__, e))
+def box(name, q):
+    """four numbers x0, x1, y0, y1 in the right order, or one clear line and the end"""
+    try: x0, x1, y0, y1 = [float(v) for v in q]
+    except (TypeError, ValueError): contract.wrong("form.py: %s must be four numbers (x0, x1, y0, y1), it is %r" % (name, q))
+    if not (x0 < x1 and y0 < y1): contract.wrong("form.py: %s = (x0, x1, y0, y1) with x0 < x1 and y0 < y1; yours reads as x %g to %g, y %g to %g" % (name, x0, x1, y0, y1))
+    return x0, x1, y0, y1
 def h3(i, s): v = np.sin(i[..., 0] * 127.1 + i[..., 1] * 311.7 + i[..., 2] * 74.7 + s * 53.3) * 43758.5453; return v - np.floor(v)
 def cells(p, size, s):
     """nearest cell of a lattice shaken and leaning: its own random numbers, the place in it, distance to the border"""
@@ -116,17 +134,23 @@ def trim():
         m = np.maximum(near, top - .1) + .6; k = P[:, 2] > m; n += int(k.sum()); P[k, 2] = m[k]; z["P"] = T = P.reshape(-1, 3, 3).astype(np.float32); g = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]).astype(float); g /= np.linalg.norm(g, axis=1, keepdims=True) + 1e-9; c = T.mean(1); hi = top.reshape(-1, 3).max(1); K = z["K0"] if "K0" in z else z["K"].copy(); z["K0"] = K.copy()
         face = (land(c[:, 0], c[:, 1]) < hi - 5) & (c[:, 2] < hi - 2.4); ok = np.any([(np.hypot(c[:, 0] - q[0], c[:, 1] - q[1]) < q[3]) & (np.abs(c[:, 2] - q[2]) < 2.6) for q in led], 0) if led else np.zeros(len(c), bool); K = np.where((K == 1) & (face & ~ok | (g[:, 2] < .34)), 0, K); up = (hi - c[:, 2] < 2.2) & (g[:, 2] > .22) & (hi - land(c[:, 0], c[:, 1]) < 40) & (K == 0) & (land(c[:, 0], c[:, 1]) > hi - 5) & bool(O_("GROWN", True)); z["K"] = np.where(up, 1, K).astype(np.uint8); S = z["S"]; S[up] = np.maximum(S[up], .72); z["S"] = S; np.savez_compressed(f, **z)
     print("needles off:", n)
-def _one(a): setup(a[0]); import time; t = time.time(); n = chunk(a[1], a[2]); return a[1], a[2], n or 0, time.time() - t
+def _one(a):
+    """one square in a process of its own -> i, j, triangles, seconds, what went wrong"""
+    setup(a[0]); import time; t = time.time(); n = 0; e = ""
+    try: n = chunk(a[1], a[2])
+    except Exception as x: import traceback; e = "%s: %s (%s line %d)" % (type(x).__name__, x, *(lambda q: (os.path.basename(q.filename), q.lineno))(traceback.extract_tb(x.__traceback__)[-1]))
+    return a[1], a[2], n or 0, time.time() - t, e
 if __name__ == "__main__":
     import glob, time; from concurrent.futures import ProcessPoolExecutor
     a = sys.argv[1:]; jobs = int(a[a.index("--jobs") + 1]) if "--jobs" in a else 2; a = [v for i, v in enumerate(a) if v != "--jobs" and (not i or a[i - 1] != "--jobs")]
-    if not a: sys.exit(__doc__)
-    setup(a[0]); w = a[1:]; t0 = time.time()
-    if w == ["list"]: print(*["%d,%d" % q for q in squares()])
+    if not a: sys.exit(print(__doc__) or 2)
+    contract.tried(setup, a[0]); w = a[1:]; t0 = time.time()
+    if w == ["list"]: print(*["%d,%d" % q for q in contract.tried(squares)])
     elif w == ["trim"]: trim()
     else:
-        todo = [tuple(map(int, v.split(","))) for v in w] or squares(); w or [os.remove(f) for f in glob.glob(OUT + "/r_*.npz")]; todo = [(WORK, i, j) for i, j in todo]; n = 0
+        import re; bad = [v for v in w if not re.fullmatch(r"\d+,\d+", v)]; bad and contract.wrong("not a square: %s   (a square is I,J, all of them: python cut.py WORK list)" % " ".join(bad)); todo = [tuple(map(int, v.split(","))) for v in w] or contract.tried(squares); w or [os.remove(f) for f in glob.glob(OUT + "/r_*.npz")]; todo = [(WORK, i, j) for i, j in todo]; n = 0
         if jobs < 2 or len(todo) < 2: R = map(_one, todo)
         else: ex = ProcessPoolExecutor(min(jobs, len(todo))); R = ex.map(_one, todo)
-        for i, j, m, t in R: n += m; print("  square %d,%d  %d triangles  %.0f s" % (i, j, m, t), flush=True)
-        trim(); print("rock: %d squares, %d triangles, %.0f s   (now: python ground.py WORK rock)" % (len(todo), n, time.time() - t0))
+        lost = []
+        for i, j, m, t, e in R: n += m; e and lost.append((i, j)); print("  square %d,%d  %s  %.0f s" % (i, j, "FAILED " + e if e else "%d triangles" % m, t), flush=True)
+        trim(); print("rock: %d squares, %d triangles, %.0f s   (now: python ground.py WORK rock)" % (len(todo), n, time.time() - t0)); lost and sys.exit(print("NOT CUT: %d squares" % len(lost)) or 1)

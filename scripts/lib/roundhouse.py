@@ -1,6 +1,6 @@
-"""What the houses of set T6 share: round mud and reed walls, cones of thatch, painted bands, yard walls, granaries, pots, and the things in the rooms.
+"""Round houses: round mud and reed walls, cones of thatch, painted bands, yard walls, granaries, pots, and the things in the rooms.
 Axes: x right, y back, z up, front to -y.  Angles of a round wall: degrees from the front, to the right."""
-import sys, math, random
+import os, sys, math, random
 from dz import *
 from build import T
 import light

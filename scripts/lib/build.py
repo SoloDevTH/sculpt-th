@@ -1,7 +1,6 @@
-"""The builder of the roads' pieces: walls with rooms behind them, slates and pans laid one by one, yards.  Blender axes: x right, y back, z up, front to -y."""
+"""The builder: B(kind, 6, form) = one piece; walls with rooms behind them, openings, floors, stairs, slates and pans laid one by one, gables, dormers.  Plan axes: x right, y back, z up, front to -y.  form: in (one can walk in; also writes hull and json), near, far"""
 import sys, os, math, json, random
 from contextlib import contextmanager
-import bpy
 from mathutils import Vector as V, Matrix
 from kit import *
 from parts import *
@@ -12,12 +11,12 @@ T = 0.30
 WORN = None      # the name of a decayed piece while one is built
 def run_of(z0, z1, run=0.27): return (math.ceil((z1 - z0) / 0.272) - 1) * run
 class B:
-    """one piece: k = what is seen, H = what stops a walker, js = what the game is told"""
+    """one piece: k = what is seen, H = what stops a walker, js = what a program is told: doors, rooms, stairs, lamps, smoke"""
     band = None; tone = (1, 1, 1); jut = 0
     def __init__(b, kind, group, form="in", seed=None):
         kind = WORN or kind; b.kind = kind; b.yards = []; b.group = group; b.form = form; b.far = form == "far"; b.inside = form == "in"
         k = b.k = K(seed=seed or sum(map(ord, kind)), far=b.far); k.group = group; k.inside = T if b.inside else 0; k.shutters = False; k.worn = bool(WORN); k.poor = k.worn
-        b.H = Hull(); b.H.k.lowest = -1.6; b.js = {"in": True, "rooms": [], "stairs": [], "doors": [], "lamps": [], "smoke": [], "horses": [], "people": [], "gates": [], "tie": []}; b.inners = []; b.incell = PLASTER; b.intint = (0.97, 0.94, 0.88); b.R = random.Random(7); b.gs = []; b.keep = []; b.turn = 0; b.own = set()
+        b.H = Hull(); b.js = {"in": True, "rooms": [], "stairs": [], "doors": [], "lamps": [], "smoke": [], "horses": [], "people": [], "gates": [], "tie": []}; b.inners = []; b.incell = PLASTER; b.intint = (0.97, 0.94, 0.88); b.R = random.Random(7); b.gs = []; b.keep = []; b.turn = 0; b.own = set()
     @contextmanager
     def at(b, x=0, y=0, z=0, turn=0, mirror=False):
         M = Matrix.Translation(V((x, y, z))) @ Matrix.Rotation(math.radians(turn), 4, "Z")
@@ -134,7 +133,7 @@ class B:
             m = b.H.export(os.path.join(OUT, b.kind + "_hull.glb")); js = b.js; js["windows"] = [{"n": q["n"], "p": [round(c, 3) for c in q["p"]], "w": round(q["w"], 2), "h": round(q["h"], 2), "out": [round(q["out"].x, 2), round(q["out"].y, 2)]} for q in b.k.windows]
             js["house_door"] = js.get("door")
             if js["gates"]: g_ = js["gates"][0]; js["door"] = [g_["p"][0], g_["p"][1], g_["w"], g_["h"]]      # one comes in by the gate of the yard, from the road (-y)
-            js.update({"w": w, "d": d, "h": h, "axes": "x, y as in Blender: front to -y (glb z = -y); doors p = [x, y, z], sill 0.18", "atlas": ATLAS, "mode": 6, "triangles_in": n, "triangles_hull": m}); js.update(extra or {})
+            js.update({"w": w, "d": d, "h": h, "axes": "x right, y back: front to -y (glb z = -y); doors p = [x, y, z], sill 0.18", "atlas": ATLAS, "triangles_in": n, "triangles_hull": m}); js.update(extra or {})
             json.dump(js, open(os.path.join(OUT, b.kind + ".json"), "w"), indent=1)
         return n
 class _Mute:

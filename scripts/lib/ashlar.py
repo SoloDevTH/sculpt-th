@@ -128,6 +128,10 @@ def disc(b, R, z, cell, tint=(1, 1, 1), hole=None, up=True, n=24, hull=True, dra
         p = [V((x, y, z)) for x, y in q]
         if hull: [b.H.k.raw(t, ASH, [(0, 0)] * 3) for t in [[p[0], p[i], p[i + 1]] for i in range(1, len(p) - 1)]]
         if draw: b.k.poly((0, 0, z), (1, 0, 0), (0, 1, 0), q, cell, tint) if up else b.k.poly((0, 0, z), (1, 0, 0), (0, -1, 0), [(x, -y) for x, y in q][::-1], cell, tint)
+def between(k, o, U, low, up, cell, tint=(1, 1, 1)):
+    """a face between two lines low and up = [(u, z) ..] from left to right as seen from its front, bent as one likes (k.poly fills only outlines without a hollow); o a point, U the way to the right"""
+    f = lambda L, u: float(np.interp(u, [p[0] for p in L], [p[1] for p in L])); us = sorted({round(p[0], 4) for p in low + up})
+    for a, c in zip(us, us[1:]): k.poly(o, U, Z, [q for i, q in enumerate([(a, f(low, a)), (c, f(low, c)), (c, f(up, c)), (a, f(up, a))]) if not (i == 2 and abs(f(up, c) - f(low, c)) < 1e-4 or i == 3 and abs(f(up, a) - f(low, a)) < 1e-4)], cell, tint)
 def flight(b, w, run, z0, rise, n, side=.36, hull_rail=True, cell=CUT, down=2., rail=.55, both=(-1, 1)):
     """broad outer steps climbing to +y from y 0: n steps, w wide between the side walls; the side walls slope with them"""
     k = b.k; d = run / n; r = rise / n; h = w / 2
@@ -137,12 +141,13 @@ def flight(b, w, run, z0, rise, n, side=.36, hull_rail=True, cell=CUT, down=2., 
         k.quad((-h, y - .03, z - r), (h, y - .03, z - r), (h, y - .03, z), (-h, y - .03, z), cell, (.74 * f,) * 3)
         for j in range(m): a, c = -h + w * j / m, -h + w * (j + 1) / m; g = f * k.rnd(.95, 1.04); k.quad((a, y - .03, z), (c, y - .03, z), (c, y + d, z), (a, y + d, z), PAVE if False else cell, (g,) * 3)
     for i in range(n): y, z = i * d, z0 + (i + 1) * r; b.H.quad((-h, y, z), (h, y, z), (h, y + d, z), (-h, y + d, z)); b.H.quad((-h, y, z - r), (h, y, z - r), (h, y, z), (-h, y, z))
+    k.quad((h, run, z0 - down), (-h, run, z0 - down), (-h, run, z0 + rise - .01), (h, run, z0 + rise - .01), cell, (.8,) * 3); k.quad((-h, -.03, z0 - down), (h, -.03, z0 - down), (h, -.03, z0), (-h, -.03, z0), cell, (.7,) * 3)          # its back in the terrace, its foot in the ground
     for s in both:
         x0, x1 = (h, h + side) if s > 0 else (-h - side, -h); S = [(-.25, z0 - down), (run + .05, z0 - down), (run + .05, z0 + rise + rail), (run - .1, z0 + rise + rail), (.1, z0 + rail + r), (-.25, z0 + rail + r)]
-        for x, fl in ((x0, 1), (x1, 0)): q = [(p[0], p[1]) for p in S]; k.poly((x, 0, 0), (0, -1, 0) if fl else (0, 1, 0), (0, 0, 1), ([(-a, c) for a, c in q][::-1] if fl else q), WALL if cell == CUT else cell)
+        for x, fl in ((x0, 1), (x1, 0)): lo_, up_ = S[:2], S[2:][::-1]; m_ = lambda L: [(-a, c) for a, c in L][::-1] if fl else L; between(k, (x, 0, 0), (0, -1, 0) if fl else (0, 1, 0), m_(lo_), m_(up_), WALL if cell == CUT else cell)
         T_ = [S[5], S[4], S[3], S[2]]
         for (a, za), (c, zc) in zip(T_, T_[1:]): k.quad((x0 - .05, a, za + .1), (x1 + .05, a, za + .1), (x1 + .05, c, zc + .1), (x0 - .05, c, zc + .1), CUT, (1.0,) * 3); [k.quad(*(q if t else q[::-1]), CUT, (.9,) * 3) for t, q in ((1, [(x1 + .05, a, za - .04), (x1 + .05, c, zc - .04), (x1 + .05, c, zc + .1), (x1 + .05, a, za + .1)]), (0, [(x0 - .05, a, za - .04), (x0 - .05, c, zc - .04), (x0 - .05, c, zc + .1), (x0 - .05, a, za + .1)]))]
-        k.quad((x0 - .05, -.25, z0 - down), (x1 + .05, -.25, z0 - down), (x1 + .05, -.25, S[5][1] + .1), (x0 - .05, -.25, S[5][1] + .1), CUT, (.95,) * 3); k.quad((x1, run + .05, z0 + rise - .3), (x0, run + .05, z0 + rise - .3), (x0, run + .05, z0 + rise + rail + .1), (x1, run + .05, z0 + rise + rail + .1), CUT, (.95,) * 3)
+        k.quad((x0 - .05, -.25, z0 - down), (x1 + .05, -.25, z0 - down), (x1 + .05, -.25, S[5][1] + .1), (x0 - .05, -.25, S[5][1] + .1), CUT, (.95,) * 3); k.quad((x1, run + .05, z0 - down), (x0, run + .05, z0 - down), (x0, run + .05, z0 + rise + rail + .1), (x1, run + .05, z0 + rise + rail + .1), CUT, (.95,) * 3)
         zr = max(1.17, rail + .1)
         for x, fl in ((x0, 1), (x1, 0)): q = [(x, -.25, z0 - 1), (x, run, z0 - 1), (x, run, z0 + rise + zr), (x, -.25, z0 + r + zr)]; b.H.quad(*(q if not fl else q[::-1]))
         b.H.quad((x0, -.25, z0 + r + zr), (x1, -.25, z0 + r + zr), (x1, run, z0 + rise + zr), (x0, run, z0 + rise + zr)); b.H.quad((x0, -.25, z0 - 1), (x1, -.25, z0 - 1), (x1, -.25, z0 + r + zr), (x0, -.25, z0 + r + zr)); b.H.quad((x1, run, z0 - 1), (x0, run, z0 - 1), (x0, run, z0 + rise + zr), (x1, run, z0 + rise + zr))

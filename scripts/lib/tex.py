@@ -31,7 +31,9 @@ hexa = lambda h: np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], float)
 def ramp(t, cols): t = np.clip(t, 0, 1) * (len(cols) - 1); i = np.minimum(t.astype(int), len(cols) - 2); f = (t - i)[..., None]; c = np.array([hexa(h) for h in cols]); return c[i] * (1 - f) + c[i + 1] * f
 WANT = {}          # name -> (hex of its middle colour as SEEN, contrast, 1 = lies up like ground)
 def save(a, n):
-    if n in WANT: h, k, up = WANT[n]; a = (a - a.mean((0, 1))) * k + hexa(h.lstrip("#")); a = light.paint(a.clip(0, 255), up)
+    if n in WANT:
+        h, k, up = WANT[n]; w = hexa(h.lstrip("#")); L = a.mean(-1, keepdims=True); a = w * (1 + (L / L.mean() - 1) * k) if n == "turf.png" and w[0] > w[1] else (a - a.mean((0, 1))) * k + w          # dry grass: lighter and darker in ONE hue, else it goes orange
+        a = light.paint(a.clip(0, 255), up)
     Image.fromarray(a.clip(0, 255).astype(np.uint8)).save(os.path.join(O, n))
 def rock_plates(n=1536):          # one tile = 12 m
     X, Y = grid(n); wx = np.mod(X + .007 * (fb(X, Y, 8, 3) - .5) * 2, 1); wy = np.mod(Y + .007 * (fb(X, Y, 9, 9) - .5) * 2, 1); tone = np.full(X.shape, .53)
@@ -75,4 +77,4 @@ def make(folder, rock="9a9284", turf="96a052", scree="a89c80", snow="e2e8ec", fl
         if old.get(n) == key and os.path.exists(os.path.join(O, n)): continue
         (G["rock_" + rock_look] if n == "rock.png" else G[n[:-4]])(); old[n] = key
     json.dump(old, open(p, "w"))
-if __name__ == "__main__": sys.exit(__doc__) if len(sys.argv) < 2 else make(sys.argv[1])
+if __name__ == "__main__": sys.exit(print(__doc__) or 2) if len(sys.argv) < 2 else make(sys.argv[1])

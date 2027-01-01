@@ -1,6 +1,6 @@
 """The land of the demo town: a level place by the sea, a terrace behind it, a cliff behind that.  x to the right, y into the picture, metres over the sea."""
 from landkit import *
-SEA = 0.0; LOW, HIGH = 2.0, 3.8          # the two levels of the town
+SEA = 0.0; WATER = {"deep": "#2c5560", "shallow": "#5b8784"}; LOW, HIGH = 2.0, 3.8          # the two levels of the town
 FOOT = [(-120, 24), (-84, 30), (-50, 32.5), (-28, 34), (0, 36), (24, 34.5), (46, 36.5), (84, 33), (125, 38)]          # foot of the cliff; the hill lies left of this way
 TOP = lambda x, y: 25 + 4 * vn(x, y, 60, 3) + 1.2 * vn(x, y, 17, 4) + .10 * np.maximum(np.asarray(y, float) - 40, 0)
 QUAY = (-12.0, 12.0, -8.0)          # from x, to x, its edge

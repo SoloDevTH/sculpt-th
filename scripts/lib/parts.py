@@ -77,7 +77,7 @@ class Face:
         if flower: s.flowerbox(u, z - 0.14, w + 0.2)
     def shutters(s, u, z, w, h, tint, broken=False, rz=0.0):
         """two leaves hinged at the sides of the opening, opening outwards by 165 degrees.  Inside a walk-in house they are
-        nodes of their own, shut at rotation 0; elsewhere they are drawn folded back, exactly where the game turns them to"""
+        nodes of their own, shut at rotation 0; elsewhere they are drawn folded back, exactly where they are when turned open"""
         k = s.k; moving = getattr(k, "inside", 0); lw = w / 2 + 0.02; O = 0.125
         if moving:
             n = len(k.windows) + 1; k.windows.append({"n": n, "p": s.P(u, z + h / 2), "w": w, "h": h, "out": s.N.copy()})

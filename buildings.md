@@ -1,40 +1,36 @@
 # Buildings: single houses, halls, walls, bridges
 
-`S` = this skill's `scripts`. A work folder holds `homes.py` (your kinds), `pieces.json` (form: head of `S/go.py`), optionally `set.json`; results go to `out/`. Axes when building: x right, y back, the front looks to -y, z up, metres. In Blender or another tool the numbers and lists below hold just the same.
+The order of work: "The round" in SKILL.md; a building with many things: [design.md](design.md) first; comparing: [judging.md](judging.md). Axes when building: x right, y back, front to -y, z up, metres. In another tool only "Numbers" and "What makes it live" matter.
 
-## A house in a few lines
-```python
-import sys; sys.path.insert(0, "<S>/lib"); from homekit import *
-palette(stone=("c2b08c", "b8a683", "cbb996"), mortar="9a8a69", plaster="eadbb8", roofs={"a": "b0604a", "b": "9c5240"})   # hex off the drawing's LIT side
-main({"h1": dict(W=5.8, D=6.8, hs=(3.0, 2.8), walls="st", ridge="x", rh=3.0, roof="a", seed=11, jut=.45,
-     ops=[[[Dr(1.7), Wn(4.2, 1.15)], [Wn(3.0, 1.2)], [], [Wn(3.2, 1.2)]],                 # ground floor: front, right, back, left
-          [[Wn(1.7, 3.9), Wn(4.3, 3.9, sh=OAK)], [], [Wn(3.0, 3.9)], []]],                # upper floor
-     rooms=[("kitchen",), ("bed",)], stack=[(-1.7, .9)], dorm=[(1.3, 1)])})
-```
-Once a folder `python S/lib/atlas.py town` (the picture of materials), then `python S/go.py h1`. Rooms, stairs, hull, near and far form come by themselves. What every word means: `sed -n 1,12p S/lib/homekit.py`. A pattern with three kinds: `S/demo/homes.py`.
+## With the package's builder
+A work folder holds `set.json` {"prefix": "x"}, `homes.py` (your kinds), `pieces.json` (drawing's crop and cameras; head of `S/go.py`). `S/demo/homes.py` shows the calls. **Take its form, not its content**: sizes, tones, openings and extras come from YOUR card.
 
-| Wanted | In `S/lib` |
+`homekit.main({"kind": dict(...)})`, one entry a kind:
+
+| Key | Is |
 |---|---|
-| whole houses, stone, plaster, half-timber, tiles, thatch | `homekit.py` |
-| town walls, towers, gates, stairs to the walk, quays, moles | `townwalls.py` (`size`, `tones` first) |
-| stalls, fences, lamps, signs, sheds, trees, bushes | `yardpieces.py`, `props.py`, `yardkit.py` |
-| dressed stone in any colour, round arches, domes | `ashlar.py` |
-| round huts, thatch cones, mud walls, other doors | `roundhouse.py` |
-| furniture, rooms by their use | `furnish.py`, `inside.py` |
+| `W, D, hs` | breadth, depth, heights of the storeys (at least 3.0 below, 2.7 above for rooms one walks in) |
+| `walls`, `gable` | one letter a storey: s stone, t timber and plaster, p plaster alone; `gable` the same letter for the gables (else as the top storey) |
+| `ridge, rh, roof` | way of the ridge x or y, height of the roof, one of your roof tones or "thatch" |
+| `ops` | per storey [front, right, back, left], each a list of `Dr(u)` doors and `Wn(u, sill, w, h, shutter)` windows, u from the left as seen from outside |
+| `jut, stack, dorm` | upper storey standing out, chimneys, dormers |
+| `rooms` | furniture by use, a tuple a storey: `("kitchen",)`, `("bed",)`; hall shop store smithy inn library guard |
+| `side` | True for a house under 5.4 m broad: the stair runs along the left wall |
+| `seed` | a number of its own, so that no two kinds have the same stones |
+| `more` | your function for everything that makes it THIS house: stairs outside, sheds, awnings, signs, benches |
 
-`python S/api.py WORD` gives signatures; new code only for what none of them has.
+`palette(...)` takes the drawing's own hexes for stone, mortar, plaster, trim, roofs. Town walls, towers, gates, quays: `townwalls.py`; yards, trees, stalls: `yardpieces.py`; round huts, mud walls: `roundhouse.py`; thatch, wattle, slate, timber: `thatchparts.py`, `tiledparts.py`. Search with `python S/api.py WORD` before writing anything.
+Something the functions do not give (a hall, a church, a gate, a shape of its own): `S/demo/shapes.py` shows it on three pieces, with the rule which way round a face is wound. One new function a thing, from the card's profile points. An exact colour on any own face: `cell, tint = light.flat("#c2a878")`. **Ornament** (sign, capital, finial, weather vane): draw its outline as points off the enlarged drawing, 12-30 a figure, give it thickness and a raised rim; never three triangles from memory.
 
 ## Numbers
-- **Colours are not guessed.** `tint("d9ab68")` of `S/lib/light.py` paints so that the package's renderer SHOWS that colour. Another engine shows other colours: measure there with `S/place.py colour` and correct by its "should be".
-- Texture about 170 px/m; joints quiet (contrast a third), or the wall reads as bricks from 200 m.
-- Walls .30 m; door 1.42 x 2.38, sill .18; foot 2 m under the floor; scale of one kind in a town .85-1.2.
-- To be walked through: step at most .27, flight at least 1.25 wide, 2.0 head room, 1.45 m free at the stair's foot, rails 1.15 in the hull, no door leaf in the hull.
-- Near form 11-14k triangles (more where it is seen), far .5-1.5k as its own simple form, hull at most 700.
+- **Colours are not guessed.** Hex from the lit side of the drawing; an even-light picture of it ([drawings.md](drawings.md)) only where its shaded sides really came out light; a tint above 1 is cut off: take a lighter texture.
+- Courses: 10-14 to a door. Joints a third as strong as one would think, or the wall reads as noise from 200 m. From piece to piece within 5 %.
+- Walls .30 m; door about 1.4 x 2.4; foot 2 m under the floor on uneven ground.
+- To be walked: step at most .27, flight at least 1.25 broad, at least 2.0 head room, 1.4 m free at the stair's foot and before doors, rails 1.15 high to the wall's end; a flight inside wants a house 5.6 m broad, else a stair along the side wall.
+- Triangles near 11-14k, far .5-1.5k as its own simple form, hull at most 700.
 
 ## What makes it live
-Roof laid tile by tile with sag and gaps, beam ends, sills, shutters at different angles, runs under sills, mended plaster, ivy, ladder, wood pile, pots, bench; rooms by their use with their own rug, bed cover, picture. About one in four worn.
+Roof laid piece by piece with sag, beam ends, sills, shutters at different angles, runs under sills, mended plaster (few), a creeper, ladder, wood pile, pots, bench, each only where the drawing's world has it. Rooms by their use with their own rug, cover, picture. About one in four worn.
 
-## Signs, lamps, ironwork
-Small and near the eye: here a wrong shape is seen first. Enlarge x6, write outline, rim, relief, number of points, arm and chains into `parts.json`, build them as raised forms, and compare each alone beside its crop.
-
-A whole town: [towns.md](towns.md). Cliffs and land: [landscape.md](landscape.md).
+## Look for, one by one
+Eaves: how far out, what holds them. Openings: arched or straight, how deep in the wall, frame, bars or panes or leaves. Corner stones. What stands on ridge and gable. Chimney: where, how high, what on top. Foot: step, plinth, grass. Which storeys stand out and on what. Side and back: at least 2-3 things each.

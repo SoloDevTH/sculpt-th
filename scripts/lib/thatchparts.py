@@ -1,7 +1,7 @@
-"""set T1, thatched family: thatch roof, half-timbering, wattle and the things of a farm yard.  x right, y back, z up, metres."""
-import sys, math, random; from dz import *
+"""Thatched roofs, half timbering, wattle and the things of a farm yard.  x right, y back, z up, metres."""
+import os, sys, math, random; from dz import *
 def tone_(R, c, a, b):
-    """one tone for red, green and blue (a tone for each was seen as coloured beads along the straw, 29 Dec 2026); three numbers are still drawn, so that every shape stays where it was"""
+    """one tone for red, green and blue (a tone for each was seen as coloured beads along the straw); three numbers are still drawn, so that every shape stays where it was"""
     k = [R.uniform(a, b) for _ in c][0]; return tuple(min(1, k * v) for v in c)
 import yardkit as yk
 

@@ -4,7 +4,7 @@ import json, struct, os, io, math, numpy as np
 from PIL import Image
 CT = {5126: np.float32, 5123: np.uint16, 5121: np.uint8, 5125: np.uint32, 5122: np.int16, 5120: np.int8}; NC = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 class Prim:
-    """P N (n, 3, 3), U (n, 3, 2), C (n, 3, 3) linear colour; mat = dict(key, image, factor, mask, name); node = name of the node"""
+    """P N (n, 3, 3), U (n, 3, 2), C (n, 3, 3) linear colour; mat = dict(key, image, factor, mask, name, extras); node = name of the node"""
     __slots__ = ("P", "N", "U", "C", "mat", "node")
     def __init__(s, P, N, U, C, mat, node=""): s.P, s.N, s.U, s.C, s.mat, s.node = P, N, U, C, mat, node
 def chunks(path):
@@ -25,9 +25,9 @@ def materials(j, B, folder):
     out = []
     for m in j.get("materials", []):
         p = m.get("pbrMetallicRoughness", {}); t = p.get("baseColorTexture"); src = image_of(j, B, j["textures"][t["index"]]["source"], folder) if t and "source" in j["textures"][t["index"]] else None; f = tuple(p.get("baseColorFactor", (1, 1, 1, 1)))
-        out.append(dict(key=(src if isinstance(src, str) else hash(src) if src else None, f, m.get("alphaMode", "OPAQUE") == "MASK"), image=src, factor=f, mask=m.get("alphaMode", "OPAQUE") == "MASK", name=m.get("name", "")))
+        out.append(dict(key=(src if isinstance(src, str) else hash(src) if src else None, f, m.get("alphaMode", "OPAQUE") == "MASK", json.dumps(m.get("extras") or 0, sort_keys=True)), image=src, factor=f, mask=m.get("alphaMode", "OPAQUE") == "MASK", name=m.get("name", ""), extras=m.get("extras")))
     return out
-PLAIN = dict(key=(None, (1, 1, 1, 1), False), image=None, factor=(1, 1, 1, 1), mask=False, name="")
+PLAIN = dict(key=(None, (1, 1, 1, 1), False, "0"), image=None, factor=(1, 1, 1, 1), mask=False, name="", extras=None)
 def read(path, skip=()):
     """all triangles, in the axes of the file; nodes whose name begins with one of skip are left out"""
     j, B = chunks(path); M = materials(j, B, os.path.dirname(os.path.abspath(path))); out = []; nodes = j.get("nodes", [])
@@ -52,7 +52,7 @@ def weld(P, N, U, C):
     """corners that are the same in everything are written once -> arrays and indices"""
     P, N, U = P.reshape(-1, 3).astype(np.float32), N.reshape(-1, 3).astype(np.float32), U.reshape(-1, 2).astype(np.float32); C = (np.clip(np.c_[C.reshape(-1, 3), np.ones(len(P))], 0, 1) * 255).round().astype(np.uint8); R = np.concatenate([np.ascontiguousarray(a).view(np.uint8).reshape(len(P), -1) for a in (P, (N * 127).round().astype(np.int8), U, C)], 1); V = np.ascontiguousarray(R).view(np.dtype((np.void, R.shape[1]))).ravel(); _, first, inv = np.unique(V, return_index=True, return_inverse=True); return P[first], N[first], U[first], C[first], inv.ravel()
 def write(path, meshes, nodes, mats, quiet=False):
-    """meshes: [(name, [(P, N, U, C, material number) ..])], P (n, 3, 3) in glb axes; nodes: [(name, mesh number, 4x4 matrix or None)]; mats: [dict(name, image = path to be named beside the file / bytes kept inside / None, factor, mask, double)]"""
+    """meshes: [(name, [(P, N, U, C, material number) ..])], P (n, 3, 3) in glb axes; nodes: [(name, mesh number, 4x4 matrix or None)]; mats: [dict(name, image = path to be named beside the file / bytes kept inside / None, factor, mask, double, extras = a dict of your own, unlit = shown as painted)]"""
     buf = bytearray(); views, accs, ms, images, tex, gm = [], [], [], [], [], []
     def view(raw, target=None):
         buf.extend(b"\0" * (-len(buf) % 4)); views.append({"buffer": 0, "byteOffset": len(buf), "byteLength": len(raw), **({"target": target} if target else {})}); buf.extend(raw); return len(views) - 1
@@ -69,7 +69,7 @@ def write(path, meshes, nodes, mats, quiet=False):
                 seen[k] = len(images); images.append({"uri": im, "name": os.path.splitext(os.path.basename(im))[0]} if isinstance(im, str) else {"bufferView": view(im), "mimeType": "image/png" if im[:4] == b"\x89PNG" else "image/jpeg"}); tex.append({"source": seen[k], "sampler": 0})
             pb["baseColorTexture"] = {"index": seen[k]}
         if m.get("factor") and tuple(m["factor"]) != (1, 1, 1, 1): pb["baseColorFactor"] = list(m["factor"])
-        gm.append({"name": m.get("name", ""), "pbrMetallicRoughness": pb, **({"alphaMode": "MASK", "alphaCutoff": .5} if m.get("mask") else {}), **({"doubleSided": True} if m.get("double") else {})})
+        gm.append({"name": m.get("name", ""), "pbrMetallicRoughness": pb, **({"alphaMode": "MASK", "alphaCutoff": .5} if m.get("mask") else {}), **({"doubleSided": True} if m.get("double") else {}), **({"extras": m["extras"]} if m.get("extras") else {}), **({"extensions": {"KHR_materials_unlit": {}}} if m.get("unlit") else {})})
     for name, prims in meshes:
         pr = []
         for P, N, U, C, mi in prims:
@@ -78,6 +78,7 @@ def write(path, meshes, nodes, mats, quiet=False):
         ms.append({"name": name, "primitives": pr})
     nd = [{"name": n, "mesh": m, **({"matrix": np.asarray(T, float).T.ravel().round(6).tolist()} if T is not None else {})} for n, m, T in nodes if ms[m]["primitives"]]; buf.extend(b"\0" * (-len(buf) % 4))
     j = {"asset": {"version": "2.0", "generator": "sculpt-from-reference"}, "scene": 0, "scenes": [{"nodes": list(range(len(nd)))}], "nodes": nd, "meshes": ms, "materials": gm, "accessors": accs, "bufferViews": views, "buffers": [{"byteLength": len(buf)}]}
+    if any(m.get("unlit") for m in mats): j["extensionsUsed"] = ["KHR_materials_unlit"]
     if images: j.update(images=images, textures=tex, samplers=[{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}])
     b = json.dumps(j, separators=(",", ":")).encode(); b += b" " * (-len(b) % 4); open(path, "wb").write(struct.pack("<III", 0x46546C67, 2, 28 + len(b) + len(buf)) + struct.pack("<II", len(b), 0x4E4F534A) + b + struct.pack("<II", len(buf), 0x004E4942) + bytes(buf))
     n = sum(len(P) for _, pr in meshes for P, *_ in pr); quiet or print("%s  %d triangles  %.1f MB" % (os.path.basename(path), n, os.path.getsize(path) / 1e6), flush=True); return n

@@ -1,26 +1,109 @@
-"""python selftest.py [--keep]      runs the whole package on the demo town in a temporary folder (2 to 4 minutes, two processes) and says PASS or what failed.  --keep leaves the folder, with drawing.png and out/view_town.png"""
-import sys, os, shutil, subprocess, tempfile, time
-from concurrent.futures import ThreadPoolExecutor
-H = os.path.dirname(os.path.abspath(__file__)); W = tempfile.mkdtemp(prefix="sculpt_"); D = os.path.join(W, "drawn"); bad = []; t0 = time.time()
-E = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "KIT_SET")}; E.update(OPENBLAS_NUM_THREADS="1", SCULPT_LIB=os.path.join(H, "lib"), PYTHONIOENCODING="utf8")
-def run(name, script, *a, at=W, want=0):
-    t = time.time(); r = subprocess.run([sys.executable, script if os.path.exists(os.path.join(at, script)) else os.path.join(H, script), *a], cwd=at, env=E, capture_output=True, text=True, encoding="utf8", errors="replace"); o = (r.stdout + r.stderr).strip(); ok = r.returncode == want and "BUILD FAILED" not in o
-    print("%-4s %-34s %4.0f s  %s" % ("ok" if ok else "BAD", name, time.time() - t, "" if ok else o[-500:]), flush=True); ok or bad.append(name); return o
-for f in ("form.py", "homes.py", "layout.py"): shutil.copy(os.path.join(H, "demo", f), W)
-os.makedirs(D); shutil.copy(os.path.join(W, "form.py"), D)
-run("pictures of materials", "lib/atlas.py", "town")
-r = subprocess.run([sys.executable, "homes.py"], cwd=W, env=E, capture_output=True, text=True); K = (r.stdout + r.stderr).split("kinds: ")[1].split()
-def piece(k): r = subprocess.run([sys.executable, "homes.py", k], cwd=W, env=E, capture_output=True, text=True, errors="replace"); return None if r.returncode == 0 else k + ": " + r.stderr[-300:]
-with ThreadPoolExecutor(2) as ex: no = [v for v in ex.map(piece, K) if v]
-print("%-4s %d pieces  %s" % ("BAD" if no else "ok", len(K), " | ".join(no)), flush=True); no and bad.append("pieces")
-run("what the drawing shows", "layout.py", D); shutil.copytree(os.path.join(W, "out"), os.path.join(D, "out"))
-run("cliff", "cut.py", D); run("ground", "ground.py", D); run("the drawing", "town.py", D); shutil.copy(os.path.join(D, "out", "view_town.png"), os.path.join(W, "drawing.png"))
-run("camera and places off the drawing", "place.py", "fit", "place.json"); run("our layout", "layout.py"); shutil.copytree(os.path.join(D, "out"), os.path.join(W, "out"), dirs_exist_ok=True); [os.remove(os.path.join(W, "out", f)) for f in ("view_town.png", "town.glb")]          # the land is the same: not cut twice
-run("our town", "town.py", W)
-with ThreadPoolExecutor(2) as ex:
-    for q in [ex.submit(run, *a) for a in (("plan check", "place.py", "check", "place.json"), ("boxes", "place.py", "boxes", "place.json"), ("gate: places", "place.py", "gate", "gate.json"), ("colour", "place.py", "colour", "gate.json"), ("design list", "detail.py", "list", "parts.json"), ("design sheet", "detail.py", "sheet", "parts.json"), ("design gate", "detail.py", "gate", "parts.json"), ("walls, doors, ways", "check.py", W), ("leak", "leak.py", "out/h1.glb"), ("one picture", "shot.py", "shot.jpg", "out/h1.glb", "--size", "500x400"), ("names of the builder", "api.py", "tower"))]: q.result()
-open(os.path.join(W, "pieces.json"), "w").write('{"h1": {"script": "homes.py", "cam": "-6,6,14,0,3,0,40"}}'); run("a single house", "go.py", "h1")
-print(("PASS" if not bad else "FAILED: " + ", ".join(bad)) + "   %.0f s" % (time.time() - t0))
-if "--keep" in sys.argv or bad: print(W)
-else: shutil.rmtree(W, ignore_errors=True)
-sys.exit(bool(bad))
+"""python selftest.py [FOLDER] [--keep] [--jobs 2] [--only WORD]      runs every command of the package on the little town in demo/ (made up; its "drawing" is a picture this package renders of a town of slightly other sizes) and on a village of the steppe, and prints PASS or what failed for each.
+What does not wait for one another runs side by side, never more than --jobs commands at once.  3 to 6 minutes, everything in a temporary folder, deleted afterwards; --keep or a FOLDER of your own keeps it to look at.  --only steppe | tools: that part alone"""
+import sys, os, json, shutil, subprocess, tempfile, time, threading, traceback
+HERE = os.path.dirname(os.path.abspath(__file__)); a = sys.argv[1:]; val = lambda n, d: a[a.index(n) + 1] if n in a else d; pos = [v for i, v in enumerate(a) if not v.startswith("--") and (i == 0 or a[i - 1] not in ("--jobs", "--only"))]; keep = "--keep" in a or bool(pos); WORK = os.path.abspath(pos[0]) if pos else tempfile.mkdtemp(prefix="sculpt_selftest_"); R = []; T0 = time.time(); LOCK = threading.Lock()
+ENV = {k: v for k, v in os.environ.items() if k not in ("KIT_SET", "PYTHONPATH")}; ENV.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf8", SCULPT_LIB=os.path.join(HERE, "lib"), JOBS="1")
+def told(name, bad, t, more=""):
+    with LOCK: R.append((name, not bad)); print("%-4s %-40s %4.0f s  %s%s" % ("PASS" if not bad else "FAIL", name, t, ", ".join(bad), more), flush=True)
+def run(name, cmd, makes=(), says="", fails=False, cwd=None, never=""):
+    """one command: right when it ends well (or finds the fault on purpose: fails = 1, a wrong call: 2), says what it must, does not say `never` and has written its files"""
+    t = time.time(); d = cwd or WORK; [os.remove(os.path.join(d, f)) for f in makes if os.path.isfile(os.path.join(d, f))]; c = [v if i else (os.path.join(HERE, v) if os.path.exists(os.path.join(HERE, v)) else os.path.join(d, v)) for i, v in enumerate(cmd)]; r = subprocess.run([sys.executable, *c], cwd=d, env=ENV, capture_output=True, text=True, encoding="utf8", errors="replace"); o = r.stdout + r.stderr
+    bad = [] if r.returncode == int(fails) else ["exit %d" % r.returncode]; bad += ["Traceback"] * ("Traceback" in o) + ["does not say '%s'" % w for w in ([says] if isinstance(says, str) else says) if w not in o] + ["says '%s'" % never] * bool(never and never in o) + ["%s missing or empty" % f for f in makes if not os.path.exists(os.path.join(d, f)) or os.path.getsize(os.path.join(d, f)) < 100]
+    told(name, bad, time.time() - t, "\n     " + "\n     ".join((lambda L: [l for l in L[:-8] if any(w in l for w in ("LEAK", "FAILED", "NOT ", "Error", "<-"))] + L[-8:])(o.strip().splitlines())) if bad else ""); return o
+def holds(name, ok, why=""): told(name, [] if ok else [why or "wrong"], 0)
+J = lambda *p: os.path.join(WORK, *p)
+rd = lambda *p: json.load(open(J(*p), encoding="utf8"))
+def write(name, data): json.dump(data, open(J(name), "w"))
+def layout(name, change):
+    """a copy of the town with a fault on purpose, in a folder of its own"""
+    L = rd("layout.json"); L["pieces"] = change(L["pieces"]); os.makedirs(J(name), exist_ok=True); write(name + "/layout.json", L); shutil.copy(J("form.py"), J(name)); shutil.copytree(J("out"), J(name, "out"), ignore=shutil.ignore_patterns("*.png", "*.jpg", "rock", "tex", "town.glb"), dirs_exist_ok=True); return name
+def demo(folder, *files): os.makedirs(J(folder), exist_ok=True); [shutil.copy(os.path.join(HERE, "demo", f), J(folder)) for f in files]
+# ------------------------------------------------------------ the town of demo/
+def drawn(): run("layout.py (the drawing's town)", ["layout.py", "drawn"], ["place.json", "gate.json", "parts.json"])
+def used(): return sorted({q["piece"] for q in rd("drawn", "layout.json")["pieces"]})
+def pieces(k):
+    def f():          # half of the pieces each, in a folder of its own with a pieces.json of its own, one out/ for both
+        U = used()[k::2]; d = "half%d" % k; demo(d, "homes.py"); write(d + "/pieces.json", {n: {"script": "homes.py"} for n in U}); write(d + "/set.json", {"prefix": "demo", "out": "../out"}); run("go.py (every piece, half %d)" % (k + 1), ["go.py", *U, "--out", "look%d.jpg" % k], ["../out/look%d.jpg" % k] + ["../out/%s.glb" % n for n in U], "look at ONE picture", never="CUT OFF", cwd=J(d))
+    return f
+def rock(): run("cut.py", ["cut.py", ".", "--jobs", "1"], ["out/rock/r_0_0.npz"], "needles off")
+def ground(): run("ground.py", ["ground.py", "."], ["out/near.glb", "out/near.jpg", "out/flags.glb", "out/rock_rock.glb", "out/stones.glb", "out/water.glb"])
+def drawing(): d = J("drawn"); shutil.copy(J("form.py"), d); shutil.copytree(J("out"), os.path.join(d, "out"), dirs_exist_ok=True); run("town.py (the drawing)", ["town.py", d, "town"], ["drawn/out/view_town.png"], "NO town.glb"); shutil.copy(os.path.join(d, "out", "view_town.png"), J("drawing.png")); shutil.rmtree(d)
+def fit():
+    run("place.py fit", ["place.py", "fit", "place.json"], ["place.plan.json", "place.over.jpg"], "8 buildings"); q = rd("place.plan.json")["feet"]["b2"]; holds("place.py: a house by its ridge", abs(q["mid"][0] - 8.7) < 1.2 and abs(q["mid"][1] - 25.6) < 1.5 and abs(q["w"] - 5.8) < .7 and "ridge" in q, "b2 came out as %s" % q)
+    v = rd("place.json")["feet"]["a1"]; o = run("place.py at", ["place.py", "at", "place.plan.json", "%g,%g" % tuple(v[:2]), "10,10@3000"], says=["x ", "a peak 3000 m"]); f = o.split()[2:5]; p = rd("place.plan.json")["feet"]["a1"]["a"]; holds("place.py at = the plan's own metres", abs(float(f[0]) - p[0]) < .1 and abs(float(f[2]) - p[1]) < .1, "%s, plan %s" % (f, p))
+def ours(): run("layout.py (ours, off the plan)", ["layout.py"], ["layout.json"])
+def plan(): run("place.py check", ["place.py", "check", "place.json"], says="0 faults"); run("place.py boxes", ["place.py", "boxes", "place.json"], ["place.boxes.jpg", "place.ours.png"])
+def walks():
+    run("ways.py", ["ways.py", "place.json"], ["place.ways.jpg"], "PASS, 0 of "); S = rd("place.json"); [S.pop(k) for k in ("bodies", "walls")]; write("bare.json", S); shutil.copy(J("place.plan.json"), J("bare.plan.json")); run("ways.py: nothing given, no pass", ["ways.py", "bare.json"], says="NOTHING PROVEN", fails=1, never="PASS,"); run("place.py check: nothing given", ["place.py", "check", "bare.json"], says="NOTHING PROVEN", fails=1)
+def town():
+    run("town.py", ["town.py", "."], ["out/town.glb", "out/view_town.png", "out/view_street.png", "out/view_room.png"], never="OLD"); from PIL import Image; import numpy as np; holds("view_town has the size of the drawing", Image.open(J("out", "view_town.png")).size == Image.open(J("drawing.png")).size); a = np.asarray(Image.open(J("out", "view_room.png")).convert("L"), float); holds("the room is lit", 40 < a.mean() < 225 and a.std() > 12, "mean %.0f, spread %.0f" % (a.mean(), a.std()))
+def gates():
+    run("place.py gate", ["place.py", "gate", "gate.json"], says="PASS"); run("place.py colour", ["place.py", "colour", "gate.json"], says="SCULPTED"); G = rd("gate.json"); G["colour"]["sea"][1] = [586, 690, 610, 720]; write("gate_out.json", G); run("place.py colour: box outside", ["place.py", "colour", "gate_out.json"], says="outside the picture", fails=2); run("detail.py list", ["detail.py", "list", "parts.json"], says="PASS"); run("detail.py sheet", ["detail.py", "sheet", "parts.json"], ["parts.town.jpg"]); run("detail.py gate", ["detail.py", "gate", "parts.json"], says="PASS"); run("specks.py --gate", ["specks.py", "--gate", "gate.json"], says="0 of 16 surfaces")
+def sound(): run("check.py", ["check.py", "."], says="PASS", never="NOT CHECKED")
+def unsound():
+    d = layout("broken", lambda L: [q for q in L if not (q["piece"] == "wall6" and q["x"] < -10 and abs(q["y"]) < 1)] + [{"piece": "terrace3", "x": 0, "y": 13.5, "z": 3.0, "size": [1.8, 1, 1]}]); run("check.py finds: way shut, wall gone", ["check.py", d], says=["cannot be reached", "is open at"], fails=True); layout("broken", lambda L: [dict(q, x=q["x"] + 4) if q.get("name") == "a1" else q for q in L]); run("check.py finds: house in house", ["check.py", d], says="stands", fails=True); shutil.rmtree(J("broken"))
+    d = layout("dumb", lambda L: [dict(q, y=q["y"] - 6) if q.get("name") == "a3" else q for q in L]); [os.remove(J("dumb", "out", k + ".json")) for k in ("h1", "h2", "h3")]; run("check.py: no house has data, no pass", ["check.py", d], says=["NOT CHECKED", "a3 stands", "head of check.py"], fails=True); shutil.rmtree(J(d))
+def model(): run("shot.py (the whole town.glb)", ["shot.py", "whole.jpg", "out/town.glb", "--cam", "-60,30,60,0,6,-12,45", "--size", "600x400", "--smooth", "1", "--water", "0", "--skip", "water", "--form", "."], ["whole.jpg"])
+def pictures():
+    from PIL import Image; run("pair.py", ["pair.py", "pair.jpg", "drawing.png", "out/view_town.png"], ["pair.jpg"]); run("palette.py", ["palette.py", "drawing.png", "out/view_town.png", "wall:300,420,20,12:300,420,20,12"], says="wall"); before = "out/view_town.png"; im = Image.open(J(before)).convert("RGB"); im.paste((200, 30, 30), (40, 60, 120, 130)); im.paste((30, 30, 200), (700, 500, 780, 560)); im.save(J("after.png"))
+    run("changed.py (only what was wanted)", ["changed.py", before, "after.png", "--mine", "40,60,120,130", "700,500,780,560"], says="ONLY WHAT WAS WANTED"); run("changed.py finds a change outside", ["changed.py", before, "after.png", "--mine", "40,60,120,130"], ["changed.jpg"], "OUTSIDE", fails=True)
+    run("verdict.py add", ["verdict.py", "add", "verdicts.jsonl", before, "passed", "good, go on", "--marks", "place 0.1"], says="line 1"); run("verdict.py state", ["verdict.py", "state", "verdicts.jsonl", before], says="PASSED"); run("verdict.py knows a changed picture", ["verdict.py", "state", "verdicts.jsonl", "after.png"], says="NOT JUDGED", fails=True)
+# ------------------------------------------------------------ single tools, their own folder
+def words(): run("lib/light.py", ["lib/light.py", "d9ab68"], says=["seen #d9ab68"]); run("api.py", ["api.py", "thatch"], says="thatch_roof"); run("api.py (flat)", ["api.py"], says="light.flat("); run("api.py --in", ["api.py", "--in", os.path.join(HERE, "landkit.py"), "--", "cliff"], says="cliff(pts")
+def atlas(): run("lib/atlas.py", ["lib/atlas.py", "town"], ["out/demo_atlas.png"]); [shutil.copy(J("out", "demo_atlas.png"), J(d, "out")) for d in ("tools", "steppe") if os.path.isdir(J(d)) and (os.makedirs(J(d, "out"), exist_ok=True) or True)]
+SHAPES = ["longhall", "gate2", "man", "man_walk", "horse_stand", "horse_graze", "horse_walk"]
+def shapes():
+    d = J("tools"); run("shapes.py all", ["shapes.py", "all"], ["out/%s.glb" % k for k in SHAPES] + ["out/longhall_hull.glb", "out/gate2.json"], cwd=d, never="CUT OFF"); o = run("shapes.py: no back faces", ["leak.py"] + ["out/%s.glb" % k for k in SHAPES], says="back faces", never="LEAK", cwd=d)
+    sys.path[:0] = [p for p in (HERE, os.path.join(HERE, "lib")) if p not in sys.path]; import glbio, numpy as np; n = {k: sum(len(p.P) for p in glbio.read(os.path.join(d, "out", k + ".glb"))) for k in SHAPES[2:]}; holds("figures of 300 to 900 triangles", all(300 <= v <= 900 for v in n.values()), str(n))
+def flat():
+    open(J("tools", "own.py"), "w").write('import render, glbio, numpy as np\nfrom kit import K\nfrom light import flat, hexa\nk = K(); k.foot = 1; k.box((0, 0, -9), (1, 1, 1), *flat("#8a6a44")); k.quad((-3, 0, 0), (3, 0, 0), (3, 0, 6), (-3, 0, 6), *flat("#8a6a44")); k.export("out/own.glb"); P = np.concatenate([p.P for p in glbio.read("out/own.glb")]); print("lowest %.1f" % P[..., 1].min())\nS = render.Scene(); S.add("out/own.glb"); a = np.asarray(S.shot((0, 3, 9, 0, 3, 0, 30), 200, 200, sun=(-55, 30), lines=0, corner=0, haze=0), float)[60:140, 60:140].mean((0, 1)); print("seen", a.round(), "off %.0f" % np.abs(a - hexa("8a6a44")).max())\n')
+    o = run("light.flat, kit without a silent cut", ["go.py", "--run", "own.py"], ["out/own.glb"], "lowest -9.5", cwd=J("tools")); off = float(o.split("off ")[-1].split()[0]) if "off " in o else 99; holds("light.flat shows its colour", off <= 14, "off by %.0f of 255" % off)
+def broken():
+    d = J("tools"); s = open(os.path.join(d, "homes.py")).read().replace(' "h1": dict(', ' "bad1": lambda f, n: 1 / 0, "bad2": lambda f, n: sys.exit(print("Permission denied") or 3),\n "h1": dict(', 1).replace('os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")', repr(os.path.join(HERE, "lib"))); open(os.path.join(d, "homes2.py"), "w").write(s); write("tools/pieces.json", {k: {"script": "homes2.py"} for k in ("bad1", "h3", "bad2", "nokind")})
+    run("go.py: bad kinds stop no other", ["go.py"], ["out/h3.glb", "out/look.jpg"], ["ZeroDivisionError", "Permission denied", "no such kind", "NOT BUILT: bad1 bad2 nokind"], fails=True, cwd=d); from PIL import Image; import numpy as np; q = np.asarray(Image.open(os.path.join(d, "out", "look.jpg")), int); holds("go.py: red fields for them", ((q[..., 0] > 120) & (q[..., 1] < 50)).mean() > .2)
+    s = open(os.path.join(d, "shapes.py")).read().replace('if __name__ == "__main__": main(KINDS)', 'KINDS = {"bad": lambda f, n: [][1], "man": KINDS["man"]}\nif __name__ == "__main__": main(KINDS)'); open(os.path.join(d, "shapes2.py"), "w").write(s); run("homes all: goes on after a failure", ["shapes2.py", "all"], ["out/man.glb"], ["FAILED bad: IndexError", "1 of 2 kinds failed"], fails=True, cwd=d)
+def one():
+    d = J("tools"); write("tools/pieces.json", {"h1": {"script": "homes.py", "ref": "ref.png@10,10,200,180", "in": ["1.2,2.2,2.2,-1.5,.9,-1.5,75"]}, "h3": {"script": "homes.py"}}); from PIL import Image; Image.new("RGB", (240, 200), (120, 140, 90)).save(os.path.join(d, "ref.png"))
+    run("go.py (beside the drawing)", ["go.py", "h1", "--walk"], ["out/look.jpg"], ["drawing left", "left out"], cwd=d); write("tools/sculpt.json", {"walk": '"%s" -c "import sys; print(len(sys.argv[1]))" {glb}' % sys.executable.replace("\\", "/")}); run("go.py --walk (hook)", ["go.py", "h3", "--walk"], says="walk h3: done", cwd=d); os.remove(os.path.join(d, "sculpt.json")); run("shot.py", ["shot.py", "one.jpg", "out/h1.glb", "--size", "600x400", "--sun", "40,30"], ["one.jpg"], cwd=d); run("leak.py", ["leak.py", "out/h1.glb", "out/h3.glb"], says="back faces", cwd=d); shutil.copy(os.path.join(d, "out", "h1.glb"), os.path.join(d, "small.glb")); run("lib/compact.py", ["lib/compact.py", "small.glb"], says="->", cwd=d)
+def proportions():
+    dims = {"W": 5.8, "D": 6.8, "E": 5.9, "R": 8.9}; pts = {"foot l": ("-W/2", "-D/2", 0), "foot r": ("W/2", "-D/2", 0), "foot back": ("-W/2", "D/2", 0), "eaves l": ("-W/2", "-D/2", "E"), "eaves r": ("W/2", "-D/2", "E"), "eaves back": ("-W/2", "D/2", "E"), "ridge l": ("-W/2", 0, "R"), "ridge r": ("W/2", 0, "R"), "door foot": (-1.9, "-D/2", .18), "door top": (-1.9, "-D/2", 2.56)}
+    px = camera((-9, -20, 11), (0, 0, 4), 34, 600, 600); ev = lambda v: eval(v, {}, dims) if isinstance(v, str) else v; write("tools/fit1.json", {"size": [600, 600], "dims": {"W": 6.4, "D": 6.2, "E": 5.4, "R": 8.2}, "points": {n: [*p, *px(*[ev(v) for v in p])] for n, p in pts.items()}}); run("fit.py", ["fit.py", "fit1.json"], says="cam", cwd=J("tools"))
+def camera(eye, to, fov, W, H):
+    """plan metres -> pixels"""
+    import numpy as np; e, t = np.array(eye, float), np.array(to, float); f = (t - e) / np.linalg.norm(t - e); r = np.cross(f, [0, 0, 1.]); r /= np.linalg.norm(r); u = np.cross(r, f); F = H / 2 / np.tan(np.radians(fov / 2)); return lambda x, y, z: (lambda q: [round(float(W / 2 + F * (q @ r) / (q @ f)), 1), round(float(H / 2 - F * (q @ u) / (q @ f)), 1)])(np.array([x, y, z]) - e)
+def package(): run("doctor.py", ["doctor.py"], says="ready"); run("package_test.py", ["package_test.py"], says="PASS")
+# ------------------------------------------------------------ the village of the steppe: a drawing with a second, flatter camera
+EYE, AIM, FOV, SIZE = (0, -170, 92), (0, -70, 45), 17.0, [600, 500]
+def steppe():
+    d = J("steppe"); shutil.copy(os.path.join(d, "form_steppe.py"), os.path.join(d, "form.py")); [os.makedirs(os.path.join(d, "out"), exist_ok=True)]; write("steppe/place.plan.json", {"size": SIZE, "camera": {"eye": EYE, "target": AIM, "fov_upright": FOV}, "feet": {}, "lines": {}}); run("pieces of the steppe", ["shapes.py", "gate2", "man", "horse_stand", "horse_graze", "horse_walk", "near", "in"], ["out/gate2.glb"], cwd=d)
+    L = [{"piece": "gate2", "x": 0, "y": -21}, {"piece": "man", "x": -3, "y": -6}] + [{"piece": "horse_" + k, "x": x, "y": y, "turn": t} for k, x, y, t in (("stand", -14, -34, 60), ("graze", -19, -37, 100), ("walk", 14, -36, -70))]; write("steppe/layout.json", {"pieces": L, "open_ends": True}); run("ground.py (steppe)", ["ground.py", "."], ["out/%s" % f for f in ("near.glb", "water.glb", "grass.glb", "backdrop.glb", "backdrop.json", "apron.glb", "stones.glb")], "tufts", never="WIN", cwd=d)
+    write("steppe/views.json", {"all": {"clouds": False, "sky": ["e7f2f4", "d0e6ef"]}, "road": {"eye": [2, -44], "target": [0, 0, 4], "fov": 60, "size": [600, 400]}}); run("town.py (second camera)", ["town.py", ".", "town"], ["out/view_town.png"], "NO town.glb", cwd=d); from PIL import Image; import numpy as np; a = np.asarray(Image.open(os.path.join(d, "out", "view_town.png")).convert("RGB"), float); sky = np.abs(a - a[2, 0]).max(-1) > 26; row = int(np.argmax(sky.any(1))); W, H = SIZE
+    holds("the peak stands in the drawing's row", abs(row / H - .09) < .03, "row %d of %d, wanted %.0f" % (row, H, .09 * H)); g = a[int(.10 * H):int(.30 * H)].reshape(-1, 3); snow = (g.min(1) > 225) & (np.abs(g - a[2, 0]).max(1) > 8); holds("snow and rock in the range", snow.mean() > .01 and (g.max(1) < 185).mean() > .05, "snow %.3f rock %.3f" % (snow.mean(), (g.max(1) < 185).mean()))
+    x, y = camera(EYE, AIM, FOV, W, H)(4 + 4 * np.sin(12 / 8), 12, .07); q = np.median(a[int(y) - 1:int(y) + 2, int(x) - 1:int(x) + 2].reshape(-1, 3), 0); want = np.array([[0x6c, 0x99, 0xb3], [0xa2, 0xc0, 0xcd]]); holds("the river has its own colour", np.abs(want - q).max(1).min() < 45, "seen %s" % q); run("town.py (model and all views)", ["town.py", "."], ["out/town.glb", "out/view_road.png"], never="OLD", cwd=d)
+    t = os.path.getsize(os.path.join(d, "out", "town.glb")); time.sleep(1.2); L[1]["x"] = -4; write("steppe/layout.json", {"pieces": L, "open_ends": True}); os.utime(os.path.join(d, "layout.json"), (time.time() + 3,) * 2); run("town.py VIEW: town.glb stays, OLD is said", ["town.py", ".", "road"], ["out/view_road.png"], "OLD: out/town.glb is older than layout.json", cwd=d); holds("town.glb still there", os.path.getsize(os.path.join(d, "out", "town.glb")) == t); run("shot.py of a GLB with its own water", ["shot.py", "w.jpg", "out/water.glb", "out/backdrop.glb", "--cam", "0,60,120,0,40,-900,40", "--size", "400x300", "--smooth", "1"], ["w.jpg"], cwd=d)
+def wrong():
+    d = J("wrong"); shutil.copytree(J("steppe", "out"), os.path.join(d, "out"), ignore=shutil.ignore_patterns("*.glb", "*.jpg", "rock")); s = open(os.path.join(HERE, "demo", "form_steppe.py")).read(); w = lambda old, new: (open(os.path.join(d, "form.py"), "w").write(s.replace(old, new)), s.count(old) == 1 or sys.exit("selftest: %s not found" % old))[0]; shutil.copy(J("steppe", "set.json"), d); win = "WIN=(-60, 60, -50, 50)"
+    w(win, "WIN=(-60, -50, 60, 50)"); run("ground.py: the old order of WIN", ["ground.py", ".", "mesh"], ["out/near.glb"], "OLD order", cwd=d); w(win, "WIN=(60, -60, 50, -50)"); run("ground.py: a senseless WIN", ["ground.py", ".", "mesh"], says="x0 < x1", fails=2, cwd=d); w("DOMAIN = (-60, 60, -50, 60)", "DOMAIN = (-60, -50, 60, 60)"); run("cut.py: a senseless DOMAIN", ["cut.py", "."], says="x0 < x1", fails=2, cwd=d); w("SEA = None", "SEA = None + 1"); run("ground.py: a fault in form.py", ["ground.py", "."], says="form.py line 3", fails=2, cwd=d)
+    w("stones=dict(meadow=((-50, 50, -45, 45), 20, []))", "stones=dict(n=300, most=40)"); run("ground.py: no stones, and on", ["ground.py", ".", "stones", "water"], ["out/water.glb"], "no stones", cwd=d); w("(x, y, .07, 1.3, 0.0)", "(x, y)"); run("ground.py: a part fails, the next runs", ["ground.py", ".", "water", "backdrop"], ["out/backdrop.glb"], ["water FAILED", "NOT MADE: water"], fails=True, cwd=d)
+STEPS = {"words": (words, []), "atlas": (atlas, []), "rock": (rock, []), "drawn": (drawn, []), "pieces 1": (pieces(0), ["atlas", "drawn"]), "steppe": (steppe, ["atlas"]), "pieces 2": (pieces(1), ["atlas", "drawn"]), "ground": (ground, ["rock"]), "drawing": (drawing, ["ground", "pieces 1", "pieces 2"]), "fit": (fit, ["drawing"]), "ours": (ours, ["fit"]), "town": (town, ["ours"]), "shapes": (shapes, ["atlas"]), "plan": (plan, ["ours"]), "gates": (gates, ["town"]), "walks": (walks, ["ours"]), "sound": (sound, ["town"]),
+         "unsound": (unsound, ["town"]), "model": (model, ["town"]), "pictures": (pictures, ["town"]), "wrong": (wrong, ["steppe"]), "flat": (flat, ["atlas"]), "broken": (broken, ["shapes"]), "one": (one, ["broken"]), "proportions": (proportions, []), "package": (package, [])}
+ONLY = {"steppe": ("atlas", "steppe", "wrong"), "tools": ("words", "atlas", "shapes", "flat", "broken", "one", "proportions", "package")}
+def main():
+    os.makedirs(WORK, exist_ok=True); demo(".", "form.py", "homes.py", "layout.py", "set.json", "pieces.json", "views.json"); demo("tools", "homes.py", "shapes.py", "set.json"); demo("steppe", "form_steppe.py", "shapes.py", "set.json"); print("in", WORK, flush=True); jobs = max(1, int(val("--jobs", 2))); todo = {k: v for k, v in STEPS.items() if not val("--only", "") or k in ONLY[val("--only", "")]}; done, busy = set(), set(); C = threading.Condition()
+    def lane():
+        while True:
+            with C:
+                while True:
+                    k = next((k for k, (_, need) in todo.items() if k not in done | busy and all(n in done or n not in todo for n in need)), None)
+                    if k or len(done) + len(busy) == len(todo): break
+                    C.wait()
+                if not k: return
+                busy.add(k)
+            try: todo[k][0]()
+            except BaseException as e: told("step " + k, ["%s: %s (%s)" % (type(e).__name__, e, traceback.extract_tb(e.__traceback__)[-1].lineno)], 0)
+            with C: busy.discard(k); done.add(k); C.notify_all()
+    T = [threading.Thread(target=lane) for _ in range(jobs)]; [t.start() for t in T]; [t.join() for t in T]
+    bad = [n for n, k in R if not k]; print("\n%s   %d proofs, %.0f s, %d at a time%s" % ("ALL PASS" if not bad else "FAILED: " + ", ".join(bad), len(R), time.time() - T0, jobs, "   kept in " + WORK if keep else "")); keep or shutil.rmtree(WORK, ignore_errors=True); return bool(bad)
+if __name__ == "__main__":
+    import contract
+    val("--only", "steppe") in ONLY or contract.wrong(__doc__); sys.exit(main())

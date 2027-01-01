@@ -32,7 +32,7 @@ def stall(form, key, cloth="d8caa4", seed=5):
         k.quad(*p, PLASTER, t); k.quad(*[q + V((0, 0, -.03)) for q in p[::-1]], PLASTER, tuple(c * .7 for c in t))
         if not b.far:      # the hanging edge in scallops
             q = [p[0], p[1], (p[0] + p[1]) / 2 + V((0, 0, -.2))]
-            k.poly(p[0], (p[1] - p[0]).normalized(), Z, [(0, 0), ((p[1] - p[0]).length / 2, -.2), ((p[1] - p[0]).length, 0)], PLASTER, t)
+            k.poly(p[0], (p[1] - p[0]).normalized(), Z, [(0, 0), ((p[1] - p[0]).length / 2, -.2), ((p[1] - p[0]).length, 0)], PLASTER, t); k.poly(p[1], (p[0] - p[1]).normalized(), Z, [(0, 0), ((p[1] - p[0]).length / 2, -.2), ((p[1] - p[0]).length, 0)], PLASTER, tuple(c * .7 for c in t))
     if not b.far:
         for i in range(4):
             x = -W / 2 + .35 + i * .63
@@ -43,7 +43,7 @@ def stall(form, key, cloth="d8caa4", seed=5):
                 lathe(k, cx, cy, 1.1, [(r, 0), (r * .8, r * .9), (0, r * 1.3)], 6, sw=col)
         for x in (-W / 2 - .3, W / 2 + .28):
             lathe(k, x, -.1, 0, [(.2, 0), (.26, .2), (.24, .44), (.21, .55)], 10, PLANK, (.85, .68, .5))
-            k.sw([(x + .2 * math.cos(6.283 * i / 8), -.1 + .2 * math.sin(6.283 * i / 8), .5) for i in range(8)], "tan", (.9, .85, .7))
+            k.sw([(x + .2 * math.cos(6.283 * i / 8), -.1 + .2 * math.sin(6.283 * i / 8), .548) for i in range(8)], "tan", (.9, .85, .7))
     b.H.box(-W / 2 - .1, -D / 2 - .1, -.3, W / 2 + .1, -D / 2 + .8, 1.3)
     for x in (-W / 2, W / 2): b.H.box(x - .08, D / 2 - .08, -.3, x + .08, D / 2 + .08, 2.5)
     b.save(W + .9, D + .5, 2.65, {"role": "stall", "floor": 0.0, "in": False})
@@ -61,9 +61,9 @@ def post(form, key, sign=False, seed=9):
         block(k, -1.0, -.035, 1.5, -.1, .035, 2.14, PLANK, (1.0, .84, .62))
         for x0_, w_ in ((-.86, .62), (-.74, .38)):
             pass
-        for s in (-1, 1):      # a loaf and a cup painted on the board: no emblem
+        for s in (-1, 1):      # a loaf and a cup painted on the board
             y = s * .045
-            k.sw([(-.55 + .2 * math.cos(6.283 * i / 10), y, 1.84 + .12 * math.sin(6.283 * i / 10)) for i in range(10)][::s], "bread", (.95, .9, .8))
+            k.sw([(-.55 + .2 * math.cos(6.283 * i / 10), y, 1.84 + .12 * math.sin(6.283 * i / 10)) for i in range(10)][::-s], "bread", (.95, .9, .8))
         k.part = "body"
     b.H.box(-.13, -.13, -.3, .13, .13, 2.9)
     b.save(1.8 if sign else 1.0, .5, 2.95, {"role": "sign" if sign else "lamp", "floor": 0.0, "in": False, "lamp": [.54, 0.0, 2.45]})
@@ -156,8 +156,8 @@ def axes(n, a):
     n = V(n).normalized(); X = n.orthogonal().normalized(); Y = n.cross(X)
     return X * math.cos(a) + Y * math.sin(a), Y * math.cos(a) - X * math.sin(a)
 def leaf(k, p, n, s, col, tint=(1, 1, 1), a=0.0, w=.55):
-    """one leaf or petal, two triangles, seen from the side n looks to"""
-    X, Y = axes(n, a); k.sw([p - X * s, p - Y * s * w, p + X * s, p + Y * s * w], col, tint)
+    """one leaf or petal, seen from both sides, the lower one darker"""
+    X, Y = axes(n, a); q = [p - X * s, p - Y * s * w, p + X * s, p + Y * s * w]; k.sw(q, col, tint); k.far or k.sw(q[::-1], col, tuple(v * .75 for v in tint))
 def flower(k, p, n, r, a=0.0):
     """five round petals and a yellow eye"""
     X, Y = axes(n, a); n = V(n).normalized(); P = lambda t, q: p + (X * math.cos(t) + Y * math.sin(t)) * q + n * (q * .25)

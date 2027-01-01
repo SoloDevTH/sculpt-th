@@ -1,5 +1,4 @@
-"""The pictures of the five roads: one atlas a group, 5x5 cells of 408 px, every cell tiles both ways (same places as kit.py).
-python lib/paint.py [1 2 ..] -> done/r<n>_atlas.png      Drawn as pixel art: many clean steps of colour, a light upper left edge, a dark joint, few clear marks."""
+"""The painters of the 25 cells of the picture of materials: courses, rubble, bricks, plaster, plates (slate), pans (tiles), wood, straw, leaves, iron, glass, swatch.  408 px a cell, every cell tiles both ways; pixel by pixel: clean steps of colour, a light upper left edge, a dark lower right one."""
 import cfg
 import numpy as np, sys, os
 from PIL import Image
@@ -143,5 +142,5 @@ def write(n, cells):
     for i, c in enumerate(cells):
         if c is None: c = flat("808080", 3)
         y, x = divmod(i, 5); c = np.clip(c, 0, 255).astype(np.uint8); A[y * N:(y + 1) * N, x * N:(x + 1) * N, :c.shape[2]] = c
-    im = Image.fromarray(A, "RGBA"); im.save(os.path.join(cfg.OUT, cfg.ATLAS), optimize=True); print("atlas", n)
+    os.makedirs(cfg.OUT, exist_ok=True); im = Image.fromarray(A, "RGBA"); im.save(os.path.join(cfg.OUT, cfg.ATLAS), optimize=True)
     return im

@@ -1,4 +1,4 @@
-"""Things for yards, lanes and houses found in the trials of the skill; from dz import *; from props import *"""
+"""Things for yards, lanes and houses :  from dz import *; from props import *"""
 import math, random
 from dz import *
 from extras import jar
@@ -39,7 +39,8 @@ def boat(b, x, y, turn, L=3.4):
             for s in (-1, 1):
                 for (z0, f0), (z1, f1), col in (((.05, .55), (.28, .9), "dred"), ((.28, .9), (.42, .97), "linen"), ((.42, .97), (.58, 1.0), "navy")):
                     q = [(a, s * wa * f0, z0), (c, s * wc * f0, z0), (c, s * wc * f1, z1), (a, s * wa * f1, z1)]; q = q if s < 0 else q[::-1]
-                    k.sw(q, col); k.sw([(p[0], p[1] - s * .05, p[2]) for p in q[::-1]], "brown")
+                    inn = lambda p: (p[0], p[1] - s * min(.05, abs(p[1]) * .8), p[2])
+                    for t in ((q[0], q[1], q[2]), (q[0], q[2], q[3])): k.sw(list(t), col); k.sw([inn(p) for p in t[::-1]], "brown")          # both skins split along the same line
                 tb(k, (a, s * wa, .59), (c, s * wc, .59), .05, "tan")
             k.sw([(a, -wa * .55, .08), (c, -wc * .55, .08), (c, wc * .55, .08), (a, wa * .55, .08)], "dbrown")
         k.sw([(-L / 2, -.19, .05), (-L / 2, -.34, .58), (-L / 2, .34, .58), (-L / 2, .19, .05)][::-1], "brown"); k.sw([(-L / 2, -.19, .05), (-L / 2, -.34, .58), (-L / 2, .34, .58), (-L / 2, .19, .05)], "brown")

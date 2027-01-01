@@ -19,21 +19,27 @@ Python 3.9 or newer with `numpy` and `Pillow`. No engine, no Blender, no graphic
 
 ```
 pip install numpy pillow
-git clone https://github.com/SoloDevTH/sculpt-from-reference ~/.claude/skills/sculpt-from-reference
+git clone https://github.com/SoloDevTH/sculpt-th ~/.claude/skills/sculpt-from-reference
 ```
-Check the installation (2 to 4 minutes): `python ~/.claude/skills/sculpt-from-reference/scripts/selftest.py`
+Check the installation: `python ~/.claude/skills/sculpt-from-reference/scripts/doctor.py` (seconds), or every command on two made-up places: `selftest.py` in the same folder (3 to 6 minutes)
 
 For one project only, clone into `<project>/.claude/skills/`. Then ask Claude Code, for example: *"Build this village after sheet.png with the skill sculpt-from-reference."*
 
 ## Pages
-| | |
+[SKILL.md](SKILL.md) is the front page: the method in short and a table that sends each kind of work to its own page, so that only what is needed is read.
+
+| Work | Page |
 |---|---|
-| [SKILL.md](SKILL.md) | the method: design, round, what counts as a fault |
-| [towns.md](towns.md) | a whole town in four stages with gates |
-| [landscape.md](landscape.md) | land, cliffs, water |
-| [buildings.md](buildings.md) | houses, walls, small ironwork |
-| [nature.md](nature.md) | trees, plants, stones |
-| `scripts/` | the tools; the head of each file says how to use it |
+| describe every thing of the drawing before building | [design.md](design.md) |
+| a town, village or castle: four stages and their gates | [towns.md](towns.md) |
+| stage 1: the plan off the drawing's pixels | [plan_from_drawing.md](plan_from_drawing.md) |
+| stages 2 to 4: houses, town, likeness | [town_build.md](town_build.md) |
+| land, cliffs, water | [landscape.md](landscape.md) |
+| houses, walls, signs | [buildings.md](buildings.md) |
+| trees, plants, stones | [nature.md](nature.md) |
+| compare, correct, hand in | [judging.md](judging.md) |
+| order, mend and measure the drawing itself | [drawings.md](drawings.md) |
+| the tools | [scripts/README.md](scripts/README.md) |
 
 Paths, engine and limits of your own project go into `<project>/.claude/sculpt-project.md`; the skill reads it if it is there.
 

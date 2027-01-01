@@ -1,5 +1,4 @@
-"""The castle's rooms filled: walls dressed everywhere, floors in two patterns, furniture by each room's use, more lamps.
-Called by castle_in.py after the rooms are built: furnish.all(k, H, globals())"""
+"""Finer furniture and dressed walls for great rooms: panelling, tapestries, thrones, ovens, armour, bookcases, writing desks, screens, beds; all(k, H, names) dresses a whole great house."""
 import math, random
 from mathutils import Vector as V
 from kit import *

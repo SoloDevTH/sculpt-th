@@ -22,9 +22,9 @@ Great rock is never made of pieces. Blocks laid by hand or rule, upright pillars
 - Three sizes: bodies (6-20 m), clefts that split each body in 2-4, small breaks only at edges and feet. No small plates over the whole face: they read as a mosaic. Tall cells, few tones, true shade in the clefts.
 - Grass: one green for meadow, rim and ledges, from one function. The turf runs over the edge as a soft uneven lip with short tongues; no polygon patches, no scraps in the middle of a face; grass only on real ledges.
 - Foot: hundreds of countable stones of .3-2.5 m and some lower broken bodies on darker ground, never a grey stain. Edge: bushes where grass meets rock.
-- Mountains: one joined body, ribs standing out, grass and scree as tongues between; behind them two or three rows, each paler.
+- Far mountains that nobody reaches: BACKDROP in `form.py` (example `S/demo/form_steppe.py`), not land; their foot stands in mist or behind a hill, never on a bare line. Mountains one walks on: one joined body, ribs standing out, grass and scree as tongues between; behind them two or three rows, each paler.
 - Hill with crags: a smooth grass slope, single slabs in it. Snow: few pointed slanting strips in hollows. Basalt: dark, few tones, columns broken at uneven heights and leaning in groups.
-- Rock in the drawing's own tone; without another word warm grey, not blue. Far cliffs go paler and bluer by the AIR, not by paint.
+- Rock in the drawing's own tone, measured on its lit side. Far cliffs go paler and bluer by the AIR, not by paint.
 The cliff belongs to the whole surroundings (300-1000 m), not to a collar round the town. Never lift a town on a box.
 
 ## The standpoints and what each usually lacks
@@ -42,7 +42,7 @@ The cliff belongs to the whole surroundings (300-1000 m), not to a collar round 
 - **Marsh, swamp, mangrove:** pools and lanes joined to each other, wet dark mud with a glint, few bright greens, roots standing in the water.
 - **Desert:** crest sharp, lee 32-34 deg, windward 8-12 deg, 4-15 m high, 40-120 m apart, winding; flat pans between.
 - **Badlands, canyon:** steps 1.5-6 m upright, treads 15-60 m, edge jagged by 2-8 m, dark band under each hard bed, gullies that join downhill.
-- **Savanna, steppe:** patches in the ground, bushes, mounds, stone heaps; from 70 m never bare brown.
+- **Savanna, steppe:** high grass as a cover of its own (`GROUND["grass"]` in `form.py`, kept off the ways by `NOGRASS`; example `S/demo/form_steppe.py`), leaning one way, thinner on trodden ways; patches in the ground, bushes, mounds, stone heaps; from 70 m never bare brown.
 - **Alpine:** few large calm faces, long ribs from the crest, crumble only at the feet and in gullies.
 - **Ice fronts:** blocks with upright breaks, blue only in the clefts.
 

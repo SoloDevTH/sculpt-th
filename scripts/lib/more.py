@@ -261,7 +261,7 @@ def portcullis(b, w, spring, y, floor=0.0):
     while z < top(0) - .3: hx = R if z < spring else math.sqrt(max(0, R * R - (z - spring) ** 2)); k.box((0, y - .08, z), (2 * hx, .1, .16), IRON, (1.15, 1.15, 1.25), skip=""); z += .95 if not k.far else 2.4
     k.part = old
 def leaves_(b, w, spring, y, floor=0.0, h=None):
-    """two leaves of oak with iron bands, square headed, hinged at the sides; stand open against the wall in the game"""
+    """two leaves of oak with iron bands, square headed, hinged at the sides; drawn shut; nodes of their own (gate_l, gate_r) to be turned; the hull leaves the way free"""
     k = b.k; R = w / 2; h = h or spring + R * .55
     for s, nm in ((-1, "gate_l"), (1, "gate_r")):
         old = k.part; k.part = nm; k.origins[nm] = (s * (R - .02), y, floor); n = 6 if not k.far else 1

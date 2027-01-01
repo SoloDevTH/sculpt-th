@@ -3,7 +3,7 @@
           ops=[[[Dr(1.7), Wn(4.2, 1.15)], [Wn(3.0, 1.2)], [], [Wn(3.2, 1.2)]],  [[Wn(1.7, 3.9), Wn(4.3, 3.9, sh=OAK)], [], [Wn(3.0, 3.9)], []]],  rooms=[("kitchen",), ("bed",)], stack=[(-1.7, .9)], dorm=[(1.3, 1)], more=f)
 W breadth, D depth, hs height of each storey, walls one letter a storey: s stone, t half timber, p plaster; gable s / t / p (as the top storey); ridge "x" along the street, "y" gable to the street; rh height of the roof; roof a key of ROOF or "thatch"
 ops = a storey each: [front, right, back, left] lists of Wn(u, z, w, h, sh) and Dr(u, name): u = metres from the left corner as seen from outside, z = sill over the ground.  Every house needs a Dr on the ground floor
-rooms = a storey each, one or two of: kitchen bed hall shop store workshop inn (dz.furn); jut = the upper storeys stand out in front; side=True narrow houses (W < 5.4): stairs along the left wall; stack [(x, y)] chimneys; dorm [(x, 1)] dormers
+rooms = a storey each, one or two of: kitchen bed hall shop store smithy inn library guard (dz.furn); jut = the upper storeys stand out in front; side=True narrow houses (W < 5.4): stairs along the left wall; stack [(x, y)] chimneys; dorm [(x, 1)] dormers
 awn [(wall, u0, u1, z, (colour, colour))] awnings; more(b, out, H, zs) what makes the house its own: b the builder, out the outer walls (Face), H height of the eaves
 palette(stone=[hex ..], mortar=, plaster=, plinth=, trim=, wood=(r, g, b), roofs={"a": hex ..}) before the first house: the colours as the drawing shows them on its lit side.  front looks to -y, z 0 = the ground."""
 import sys, os, math, random
@@ -122,6 +122,12 @@ def house(form, name, **c):
     try: tiled(form, name, C["W"], C["D"], C["hs"], "cream", C["ops"], C["rooms"][:len(C["hs"])], C["seed"], "gable" if C["ridge"] == "x" else "front", C["rh"], PLASTER, awnings=C.get("awn", ()), patches=0, ivy=C.get("ivy", 0), yc=C.get("yc"), jut=C.get("jut", 0), extra=extra)
     finally: C.clear()
 def main(KINDS):
-    """at the end of homes.py: main({"h01": dict(..), "well": function(form, name) ..})   ->   python homes.py KIND [in near far]"""
-    if len(sys.argv) < 2 or sys.argv[1] not in KINDS: sys.exit("kinds: " + " ".join(KINDS))
-    n = sys.argv[1]; q = KINDS[n]; [q(f, n) if callable(q) else house(f, n, **q) for f in (sys.argv[2:] or ("in", "near", "far"))]
+    """at the end of homes.py: main({"h01": dict(..), "well": function(form, name) ..})   ->   python homes.py KIND .. | all [in near far]; one failing kind does not stop the others, exit 1 at the end"""
+    forms = [v for v in sys.argv[1:] if v in ("in", "near", "far")]; names = [v for v in sys.argv[1:] if v not in forms]; names = list(KINDS) if names == ["all"] else names; no = [v for v in names if v not in KINDS]; bad = []
+    if no or not names: sys.exit(print(("no such kind: %s\n" % " ".join(no) if no else "") + "kinds: " + " ".join(KINDS) + "   (or: all)") or 2)
+    for n in names:
+        q = KINDS[n]
+        try: [q(f, n) if callable(q) else house(f, n, **q) for f in (forms or ("in", "near", "far"))]
+        except (Exception, SystemExit) as e:
+            import traceback; t = [v for v in traceback.extract_tb(e.__traceback__) if os.path.dirname(os.path.abspath(v.filename)) != os.path.dirname(os.path.abspath(__file__))] or traceback.extract_tb(e.__traceback__); bad.append(n); print("FAILED %s: %s: %s   (%s, line %d: %s)" % (n, type(e).__name__, e, os.path.basename(t[-1].filename), t[-1].lineno, (t[-1].line or "")[:140]), flush=True)
+    len(names) > 1 and bad and print("%d of %d kinds failed: %s" % (len(bad), len(names), " ".join(bad))); bad and sys.exit(1)

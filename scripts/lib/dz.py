@@ -1,4 +1,4 @@
-"""Houses.   python dz.py KIND [in near far]   kinds: see KINDS at the end.   Rooms, stairs to the roof, everything drawn once for the three forms."""
+"""Houses as a whole: rooms furnished by their use (furn), shell of walls with openings, stairs (core), tiled(..) and flat-roofed houses, oriels, pergolas, awnings, bay goods.  homekit.py is the easy way to them."""
 from extras import *
 from extras import _dress
 import random

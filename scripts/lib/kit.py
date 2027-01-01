@@ -1,7 +1,6 @@
-"""Parts of buildings.  Blender: x right, y back (the front looks to -y = +Z of the glb), z up, metres.
-Everything is written as flat faces with their place in the one picture (textures.py) and a tint; K.export() makes the glb.
-FAR = True leaves out the small things: the far model."""
-import cfg, bpy, bmesh, json, math, os, random, struct
+"""The lowest layer: K = one model of flat faces, each with its place in the one picture of materials and a tint; K.export() writes the GLB.  x right, y back (front to -y = +z of the glb), z up, metres.
+Cells of the picture: ASH RUBBLE BRICK PLASTER BEAM PLANK RED BROWN SLATE LEAD IRON LEAF SWATCH DRESSED ..; k.sw(points, "red") = a plain colour of the swatch cell.  far=True leaves out the small things."""
+import cfg, json, math, os, random, struct
 from mathutils import Vector as V, Matrix
 CW = 408 / 2048
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,7 +28,8 @@ class K:
     def tint(s, amp=0.08):
         f = 1 + s.rnd(-amp, amp); return (f, f, f)
     # one face: points, uv inside the cell (0..1), tint as the eye sees it
-    def raw(s, pts, cell, uv, tint=(1, 1, 1), leaf=False, part=None):
+    def raw(s, pts, cell, uv, tint=(1, 1, 1), leaf=False, part=None, nrm=None):
+        """one flat face, points counterclockwise as seen from OUTSIDE (any number of corners); uv 0..1 inside the cell, a pair a corner; nrm = a normal a corner for smooth bodies (lib/loft.py)"""
         if s.worn:
             if cell == PLASTER and s.group != 5: cell = OLDPLASTER
             tint = tuple(t * f for t, f in zip(tint, (.9, .89, .86)))
@@ -38,8 +38,9 @@ class K:
         cx, cy = cell % 5, cell // 5; e = 1.0 / 408
         st = [((cx + min(1 - e, max(e, u))) * CW, 1 - (cy + 1 - min(1 - e, max(e, v))) * CW) for u, v in uv]
         P = [s.M @ V(p) for p in pts]
-        if s.flip: P.reverse(); st.reverse()
-        s.parts.setdefault((part or s.part, leaf), []).append((P, st, lin(tint)))
+        if nrm: R3 = s.M.to_3x3(); nrm = [tuple((R3 @ V(q)).normalized()) for q in nrm]
+        if s.flip: P.reverse(); st.reverse(); nrm and nrm.reverse()
+        s.parts.setdefault((part or s.part, leaf), []).append((P, st, lin(tint), nrm))
     def sw(s, pts, name, tint=(1, 1, 1), part=None):
         i = SW[name]; u = (i % 8 + 0.5) / 8; v = 1 - (i // 8 + 0.5) / 8
         s.raw(pts, SWATCH, [(u, v)] * len(pts), tint, part=part)
@@ -92,7 +93,7 @@ class K:
             if (q[1] - q[0]).length < (q[3] - q[0]).length: q = q[1:] + q[:1]      # grain along the long side
             s.quad(*q, cell, tint, part)
     def beam(s, a, b, w, d, n, cell=BEAM, tint=None, part=None):
-        """a timber from a to b lying on a wall whose outward side is n: w wide in the wall, d thick (from the line outward)"""
+        """a timber from a to b lying on a wall whose outward side is n: w wide in the wall, d thick (from the line outward).  The face to the wall is left out: k.solid = True before a beam that stands FREE"""
         a, b, n = V(a), V(b), V(n).normalized(); X = (b - a); L = X.length; X.normalize(); Y = -n; Zz = X.cross(Y).normalized()
         M = Matrix((X, Y, Zz)).transposed(); t = tint or s.tint(0.1)
         s.box((a + b) / 2 + n * (d / 2), (L, d, w), cell, t, M, skip=("xX" if s.far else "") if getattr(s, "solid", False) else "Y" + ("xXzZ" if s.far else ""), part=part)
@@ -136,15 +137,15 @@ class K:
         objs = {}
         for (part, leaf), F in s.parts.items():
             part = part if part.startswith(NODES) else "body"; L = objs.setdefault(part, []); L += F
-            if leaf: L += [(pts[::-1], st[::-1], c) for pts, st, c in F]
-        lo = getattr(s, "lowest", -0.7); nodes = []; du = getattr(s, "dust", None)
+            if leaf: L += [(pts[::-1], st[::-1], c, None) for pts, st, c, _ in F]
+        nodes = []; du = getattr(s, "dust", None); foot = getattr(s, "foot", .78)          # k.lowest = z: the body is cut off there (else nothing is).  k.foot = 1: no darker foot (the lowest 1.6 m)
         for part, F in objs.items():
-            at = V(s.origins.get(part, (0, 0, 0))); PP, NN, UU, CC = [], [], [], []; low_ = min((p[2] for q in F for p in q[0]), default=0); lo = getattr(s, "lowest", -0.7) if part == "body" else -99      # only the body is cut off under the ground
-            if low_ < lo - .3 and not s.far: print("[kit] %s: cut off at z %.1f, it reaches down to %.1f (set k.lowest)" % (os.path.basename(path), lo, low_))
-            for pts, st, c in F:
+            at = V(s.origins.get(part, (0, 0, 0))); PP, NN, UU, CC = [], [], [], []; low_ = min((p[2] for q in F for p in q[0]), default=0); lo = getattr(s, "lowest", low_) if part == "body" else low_
+            if low_ < lo - .3 and not s.far: print("[kit] %s: CUT OFF at z %.1f by k.lowest, it reaches down to %.1f" % (os.path.basename(path), lo, low_))
+            for pts, st, c, nr in F:
                 P = [(p[0] - at[0], p[1] - at[1], max(lo, p[2]) - at[2]) for p in pts]; T, n = tri(P)
                 for t in T:
-                    for i in t: PP.append((P[i][0], P[i][2], -P[i][1])); NN.append((n[0], n[2], -n[1])); UU.append((st[i][0], 1 - st[i][1])); f = 0.78 + 0.22 * min(1.0, max(0.0, pts[i][2]) / 1.6); q = [f, f, f] if du is None or n[2] > 0.6 or part.startswith("yard") else [f * (1 + (d - 1) * max(0.0, 1 - max(0.0, pts[i][2]) / du[3])) for d in du[:3]]; CC.append((min(1.0, c[0] * q[0]), min(1.0, c[1] * q[1]), min(1.0, c[2] * q[2]), 1.0))
+                    for i in t: PP.append((P[i][0], P[i][2], -P[i][1])); m = nr[i] if nr else n; NN.append((m[0], m[2], -m[1])); UU.append((st[i][0], 1 - st[i][1])); f = foot + (1 - foot) * min(1.0, max(0.0, pts[i][2]) / 1.6); q = [f, f, f] if du is None or n[2] > 0.6 or part.startswith("yard") else [f * (1 + (d - 1) * max(0.0, 1 - max(0.0, pts[i][2]) / du[3])) for d in du[:3]]; CC.append((min(1.0, c[0] * q[0]), min(1.0, c[1] * q[1]), min(1.0, c[2] * q[2]), 1.0))
             nodes.append((part, at, PP, NN, UU, CC))
         write_glb(path, nodes, s.empties, cfg.ATLAS); n = sum(len(q[2]) for q in nodes) // 3; print("[kit] %s %d triangles" % (os.path.basename(path), n), flush=True); return n
 def tri(P):
@@ -167,6 +168,7 @@ def tri(P):
         if not done: break
     T += [(I[0], I[i], I[i + 1]) for i in range(1, len(I) - 1)]; return T, N
 def write_glb(path, nodes, empties, pic):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     import numpy as np
     buf = bytearray(); views, accs, meshes, nd = [], [], [], []
     def put(a, ct, ty, target, mm=False):
@@ -186,6 +188,6 @@ def write_glb(path, nodes, empties, pic):
     if pic: j.update({"materials": [{"name": "town", "alphaMode": "MASK", "alphaCutoff": 0.5, "doubleSided": False, "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 0.92}}], "textures": [{"source": 0, "sampler": 0}], "samplers": [{"magFilter": 9729, "minFilter": 9987}], "images": [{"uri": pic, "name": pic[:-4]}]})
     b = json.dumps(j, separators=(",", ":")).encode(); b += b" " * (-len(b) % 4)
     open(path, "wb").write(struct.pack("<III", 0x46546C67, 2, 28 + len(b) + len(buf)) + struct.pack("<II", len(b), 0x4E4F534A) + b + struct.pack("<II", len(buf), 0x004E4942) + bytes(buf))
-# ---- two cells of the black stone, one of the temple's red courses, floor tiles for the roofs
+# ---- more cells: two of the black stone, one of the temple's red courses, floor tiles for the roofs
 BLACK, BLACK2, TEMPLE, FLOORTILE = 17, 21, 19, 16
 METRES[BLACK] = (8, 8); METRES[BLACK2] = (8, 8); METRES[TEMPLE] = (3, 3); METRES[FLOORTILE] = (2.4, 2.4); METRES[22] = (3.2, 3.2); METRES[0] = (3.2, 3.2)

@@ -1,5 +1,5 @@
-"""The parts of T1's tiled and slate houses that the kit does not give: stone by stone, timbers, dormers, the mill's wheel and water, stepped gables, the garden."""
-import sys, math, random
+"""Parts of tiled and slate houses: stone by stone, timbers, dormers, the mill's wheel and water, stepped gables, the garden."""
+import os, sys, math, random
 from dz import *
 from build import run_of, smooth
 import inside as ins
@@ -11,7 +11,7 @@ TIM = (1.0, 1.0, 1.0)
 SLATE_T = (.45, .51, .63)      # slates are plaster's grain under a blue grey: the atlas' slate cannot reach the drawing's
 
 def true_wood(k):
-    """timber and boards keep the picture's own brown: warm tints (made for the old recolouring of the game) go neutral"""
+    """timber and boards keep the picture's own brown: warm tints go neutral"""
     raw = k.raw
     def r(pts, cell, uv, tint=(1, 1, 1), *a, **kw):
         if cell in (BEAM, PLANK) and tint[0] >= tint[2]:

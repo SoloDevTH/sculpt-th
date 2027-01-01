@@ -1,4 +1,4 @@
-"""The pieces of the demo town.   python homes.py KIND [in near far]"""
+"""The pieces of the demo town.   python homes.py KIND | all [in near far]"""
 import sys, os
 sys.path.insert(0, os.environ.get("SCULPT_LIB") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 from homekit import *

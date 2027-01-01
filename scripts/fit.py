@@ -1,6 +1,6 @@
 """python fit.py SPEC.json [--fov 34]      numbers in place of looks: the camera of a drawn picture, and which proportion of the model is wrong
 SPEC.json: {"size": [w, h] of the picture the pixels were read in, "dims": {"W": 6.4, "D": 5.2, "E": 3.2}, "points": {"ridge_l": [x, y, z, px, py], ..}}
-x right, y back, z up in metres (Blender; front to -y); a coordinate may be a number or a rule of the dims: "-W/2", "E+1.3".  px, py = where the drawing shows that point (pixels, y down).
+x right, y back, z up in metres (front to -y); a coordinate may be a number or a rule of the dims: "-W/2", "E+1.3".  px, py = where the drawing shows that point (pixels, y down).
 Give 8 to 14 points on different heights, depths and sides: feet of the corners, eaves, ridge ends, door top, chimney top.  With "dims" at least TWO points must be true in plain metres (foot and top of the door 2.38, or of a man 1.75): they hold the scale;
 then the dims are solved together with the camera and printed: take them for the model.  Pieces in L form: give each wing its own dims.
 Prints the camera for shot.py and pieces.json (--cam, glb axes), the error of each point in metres (right, up), and how much wider / deeper / higher the model has to be.  Under 3 % of the height a point is right; drawings are not exact."""
@@ -44,7 +44,7 @@ def solve_dims(S, N, uv, c, fixed, H):
     v = v0 * np.exp(p[m:]); print("dims  " + "   ".join("%s %.2f (was %.2f)" % (k, b, a) for k, a, b in zip(D, v0, v))); return pts(v), p[:m]
 def main():
     a = sys.argv[1:]; S = json.load(open(a[0], encoding="utf8")); N = list(S["points"]); env = {k: float(v) for k, v in S.get("dims", {}).items()}; P = np.array([[float(eval(str(q), {"__builtins__": {}}, env)) for q in S["points"][k]] for k in N]); X, uv = P[:, :3], P[:, 3:]; w, h = S.get("size", [uv[:, 0].max() + uv[:, 0].min(), uv[:, 1].max() + uv[:, 1].min()]); c = np.array([w / 2, h / 2])
-    if len(N) < 7: sys.exit("7 points at the least, on different heights, depths and sides")
+    if len(N) < 7: sys.exit(print("7 points at the least, on different heights, depths and sides") or 2)
     fov = float(a[a.index("--fov") + 1]) if "--fov" in a else None; fixed = h / 2 / math.tan(math.radians(fov) / 2) if fov else None
     H = np.ptp(X[:, 2]) or 1.0
     if env: X, q = solve_dims(S, N, uv, c, fixed, H); H = np.ptp(X[:, 2])
@@ -55,4 +55,7 @@ def main():
     if len(N) >= 8 and not env:
         s = solve(X, uv, c, fixed, True); before = np.sqrt((d ** 2).sum(1).mean()); g2, _ = project(s, X, fixed, True); after = np.sqrt(((uv - c - g2) ** 2).sum(1).mean()); kx, ky = math.exp(s[-2]), math.exp(s[-1])
         print("size for its height: %.2f x as wide, %.2f x as deep  (mean error %.1f -> %.1f px)%s" % (kx, ky, before, after, "" if after < before * 0.75 else "   weak: the error is not one of size, look at the points"))
-if __name__ == "__main__": main()
+if __name__ == "__main__":
+    import contract
+    if len(sys.argv) < 2: sys.exit(print(__doc__) or 2)
+    main()

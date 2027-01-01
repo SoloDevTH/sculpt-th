@@ -4,10 +4,7 @@ colours 8 bit, picture places 16 bit, indices 16 bit where they fit."""
 import json, struct, sys
 import numpy as np
 D = {5126: np.float32, 5123: np.uint16, 5121: np.uint8, 5125: np.uint32}; N_ = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
-def picture_of(n):
-    import os; f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "atlas_%d.png" % n); return open(f, "rb").read()
-def squeeze(path, atlas=0):
-    """atlas: side of the picture kept inside the file (0 = as it is): the game never looks at it, every piece wears models/set/lu_atlas.png"""
+def squeeze(path):
     b = open(path, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; j = json.loads(b[20:20 + n]); B = b[28 + n:]
     def acc(i):
         a = j["accessors"][i]; v = j["bufferViews"][a["bufferView"]]; o = v.get("byteOffset", 0) + a.get("byteOffset", 0); c = N_[a["type"]]; r = np.frombuffer(B, D[a["componentType"]], a["count"] * c, o).reshape(-1, c); return r.astype(np.float64) / {5123: 65535.0, 5121: 255.0}[a["componentType"]] if a.get("normalized") else r
@@ -41,6 +38,9 @@ def squeeze(path, atlas=0):
             small = len(keep) < 65536; p["indices"] = put(T.reshape(-1).astype(np.uint16 if small else np.uint32), 5123 if small else 5125, "SCALAR", 34963)
             p["attributes"] = {"POSITION": put(P[R][keep].astype(np.float32), 5126, "VEC3", 34962, mm=True), "NORMAL": put(NN[keep].astype(np.float32), 5126, "VEC3", 34962), "TEXCOORD_0": put(u16[R][keep], 5123, "VEC2", 34962, True), "COLOR_0": put(c8[R][keep], 5121, "VEC4", 34962, True)}
     for im in j.get("images", []):
-        if "bufferView" in im: v = j["bufferViews"][im["bufferView"]]; raw = B[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]]; im["bufferView"] = view(picture_of(atlas) if atlas else raw)
+        if "bufferView" in im: v = j["bufferViews"][im["bufferView"]]; raw = B[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]]; im["bufferView"] = view(raw)
     while len(buf) % 4: buf.append(0)
     j["bufferViews"], j["accessors"], j["buffers"] = views, accs, [{"byteLength": len(buf)}]; t = json.dumps(j, separators=(",", ":")).encode(); t += b" " * (-len(t) % 4); open(path, "wb").write(struct.pack("<III", 0x46546C67, 2, 28 + len(t) + len(buf)) + struct.pack("<II", len(t), 0x4E4F534A) + t + struct.pack("<II", len(buf), 0x004E4942) + bytes(buf)); return len(b), 28 + len(t) + len(buf)
+if __name__ == "__main__":
+    if len(sys.argv) < 2: print(__doc__); sys.exit(2)
+    for f in sys.argv[1:]: a, b = squeeze(f); print("%s  %.2f -> %.2f MB" % (f, a / 2 ** 20, b / 2 ** 20))

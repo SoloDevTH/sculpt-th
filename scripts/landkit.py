@@ -1,8 +1,8 @@
 """Numbers and bodies of the land; form.py begins with  from landkit import *.   Plan metres: x to the right, y into the picture, z up over the sea (or over any level 0 you like).
-NUMBERS   ss(a, b, v) soft step 0..1 · vn(x, y, L, seed) noise -1..1 of wave length L · fb several of them · line([(x, value) ..]) -> function(x) · seg(x, y, [(x, y, value) ..]) -> distance to a polyline, value there, way along
-          inside / edge(x, y, outline) (edge: metres inside +, outside -) · escarp(x, y, line, back, run) 0 before a cliff .. 1 on its plateau
-HEIGHTS   ribs, terraces, cones, blob: ridges of mountains, shelves, fans of scree, outcrops · smax, smin soft join
-BODIES    append to SOLIDS, cut.py joins them to the heights:   slab(..) a rounded leaning stone or pillar · block(..) a cut block with flat faces, planes taken off · row(..) pillars side by side along a line ·
+NUMBERS   ss(a, b, v) soft step 0..1 - vn(x, y, L, seed) noise -1..1 of wave length L - fb several of them - line([(x, value) ..]) -> function(x) - seg(x, y, [(x, y, value) ..]) -> distance to a polyline, value there, way along
+          inside / edge(x, y, outline) (edge: metres inside +, outside -) - escarp(x, y, line, back, run) 0 before a cliff .. 1 on its plateau
+HEIGHTS   ribs, terraces, cones, blob, rolling: ridges of mountains, shelves, fans of scree, outcrops, soft hills - smax, smin soft join
+BODIES    append to SOLIDS, cut.py joins them to the heights:   slab(..) a rounded leaning stone or pillar - block(..) a cut block with flat faces, planes taken off - row(..) pillars side by side along a line -
           cliff(line, foot, top, ..) a whole cliff of upright masses, bays, lower broken blocks and fallen stones along the line of its foot: the best start for any drawn cliff
 A cliff = land() that jumps from foot to top some metres BEHIND the line (escarp, back 6 to 8) + cliff() bodies that make the drawn face before it: dark clefts stay between the bodies."""
 import math, numpy as np
@@ -56,6 +56,9 @@ def ribs(x, y, R, s=11):
     wx = x + 7 * fb(x, y, 46, s) + 2.2 * vn(x, y, 11, s + 10); wy = y + 6 * fb(x, y, 52, s + 2) + 2.0 * vn(x, y, 12, s + 12); h = np.full(np.shape(x), -50.0)
     for i, (p, k) in enumerate(R): d, z, t = seg(wx, wy, p); h = np.logaddexp(h / 3.0, (z - d * k * (1 + .22 * vn(x, y, 30, 40 + i)) + 1.5) / 3.0) * 3.0
     return h
+def rolling(x, y, h=6.0, L=90.0, s=1):
+    """soft hills 0..h metres of wave length L (steppe, downs, dunes): broad backs, narrow hollows; times ss(..) so that the town stays level"""
+    a = .5 + .5 * vn(x + .25 * L * vn(x, y, L * .8, s + 5), y, L, s); return h * (.8 * a * (2 - a) + .2 * (.5 + .5 * vn(x, y, L / 3, s + 2)))
 def terraces(x, y, h, P=23, k=.8, lo=None):
     """shelves and steep faces in turn, P metres a step, k = how strongly, from the height lo upwards"""
     P = P + P * .2 * vn(x, y, 90, 31); w = .33 * vn(x, y, 60, 33); q = h / P + w; fl = np.floor(q); f = q - fl; tr = (fl + np.where(f < .30, f * .42, .126 + (f - .30) / .70 * .874) - w) * P; return h + (tr - h) * k * (1 if lo is None else ss(lo, lo + 12, h))
@@ -120,3 +123,5 @@ def solid(p, S, k=.5):
         else:
             t = np.clip((z[m] - q[2]) / (q[5] - q[2]), 0, 1); r = q[6] + (q[7] - q[6]) * t; a, b = x[m] - q[0] - (q[3] - q[0]) * t, y[m] - q[1] - (q[4] - q[1]) * t; u, v = (a * c + b * s) / q[8], -a * s + b * c; w = q[10] if len(q) > 10 else .55; h = np.maximum(z[m] - (q[5] - w * q[7]), 0) / w; o[m] = smax(o[m], (r - (np.abs(u) ** 2.5 + np.abs(v) ** 2.5 + np.abs(h) ** 2.5) ** .4) * .92, k)
     return o
+if __name__ == "__main__":
+    import sys; print(__doc__); sys.exit(2)

@@ -1,32 +1,47 @@
-"""python ground.py WORK [paint | mesh | flags | rock | stones | water ..]      the ground of WORK/form.py: painted meadow, earth, streets, fields; paving of real stones; the cut rock as GLB; fallen stones; water.   Without a word: all of them.
-Writes WORK/out/: near.glb (the painted square near.png), far_*.glb, rock_*.glb, flags.glb, stones.glb, water.glb; town.py puts them together.  Colours are the DRAWING's colours (what the eyedropper gives in the light); light.py turns them into paint.
+"""python ground.py WORK [paint | mesh | flags | rock | stones | water | grass | backdrop ..]      the ground of WORK/form.py: painted meadow, earth, streets, fields; paving of real stones; the cut rock as GLB; fallen stones; water; high grass; far mountains.   Without a word: all of them; one that fails says so, the others go on, exit 1 at the end.
+Writes WORK/out/: near.glb (the painted square near.png), far_*.glb, rock_*.glb, flags.glb, stones.glb, water.glb, grass.glb, backdrop.glb, apron.glb; town.py puts them together.  Colours are the DRAWING's colours (what the eyedropper gives in the light); light.py turns them into paint.
 form.py may hold  GROUND = dict(..), all optional:
-  WIN (x0, y0, x1, y1) the painted square (else round the houses of layout.json), PPM 16 pixels a metre, FAR (x0, x1, y0, y1) the land round it
-  grass (dark, light, dry, shade, heath), earth (dark, light, wet), rock hex, rock_look "soft" | "plates", rock_contrast .5, bank, patches .13 trodden darker and lighter places
+  WIN (x0, x1, y0, y1) the painted square (else round the houses of layout.json), PPM 16 pixels a metre, FAR (x0, x1, y0, y1) the land round it: one order for WIN, FAR and DOMAIN
+  grass (dark, light, dry, shade, heath) painted only;  or high grass that stands:  {"height": .6, "hexes": ["#.." ..], "density": 1.0 tufts a m2 (, "box": (x0, x1, y0, y1) else WIN, "wind": degrees it leans to, 0 = right)}: not in houses, water, streets, yards, fields, nor in the outlines NOGRASS = [[(x, y) ..] ..]
+  earth (dark, light, wet), rock hex, rock_look "soft" | "plates", rock_contrast .5, bank, patches .13 trodden darker and lighter places
   yards [outlines] of earth, lanes [(line, breadth)], ways [(line, breadth)] paths over land, ruts [(line, half gauge)], gravel [(outlines, hex)], fields [outlines], field hex, wear (outline, hex, amount), scree (function(X, Y) -> 0..1, hex)
   pave dict(polys [outlines], lines [(line, half breadth)], size (.98, .74), tone (lo, hi), hex, avoid [(x, y, r)], ok function(x, y)), foot_shade (metres, strength) darker ground at walls (1.0, .30)
   lower function(X, Y) -> metres the soft ground lies lower (under quays, along gutters)      rock_tint [(x, y, reach, (r, g, b))] one place of the rock lighter or darker
   stones dict(box, n, most, big, fans [(x, y, rx, ry, k)] heaps of fallen stone, meadow (box, n, [lines kept clear]), banks [(water, from, to)], lips [(x, y, half width)], keep_off function(x, y))
-and SEA = height of the sea, WATERS = [[(x, y, z, half width(, foam 0..1)) ..] ..] brooks and falls."""
-import sys, os, glob, json, math, struct, numpy as np; os.environ.setdefault("OPENBLAS_NUM_THREADS", "1"); HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [p for p in (HERE, HERE + "/lib") if p not in sys.path]; from landkit import *; import cut; from PIL import Image, ImageDraw, ImageFilter
+and SEA = height of the sea, WATERS = [[(x, y, z, half width(, foam 0..1)) ..] ..] brooks and falls,
+WATER = {"deep": "#..", "shallow": "#.."(, "foam": "#.."), 0: {"deep": .., "shallow": ..}} colours of all water as SEEN; a number = the river WATERS[0] has its own,
+BACKDROP = [..] far mountains on the horizon, or where the drawing has them: head of lib/backdrop.py."""
+import sys, os, glob, json, math, struct, numpy as np; os.environ.setdefault("OPENBLAS_NUM_THREADS", "1"); HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [p for p in (HERE, HERE + "/lib") if p not in sys.path]; from landkit import *; import cut, contract; from PIL import Image, ImageDraw, ImageFilter
 hexa = lambda h: np.array([int(h.strip("#")[i:i + 2], 16) for i in (0, 2, 4)], np.float32)
 def setup(work):
     """reads form.py and layout.json, fills in what GROUND leaves out"""
     global form, G, S, WIN, PPM, GAIN, WATERS, SEA, LOW, light, tex, glbio
-    form = cut.setup(work); import light, tex, glbio; G = cut.G; S = dict(getattr(form, "GROUND", {})); SEA = cut.SEA; WATERS = cut.WATERS; LOW = getattr(form, "small_stone", lambda x, y, z: np.zeros(np.shape(x), bool)); H = []
+    form = cut.setup(work); import light, tex, glbio; G = cut.G; S = dict(getattr(form, "GROUND", {})); SEA = cut.SEA; WATERS = cut.WATERS; LOW = getattr(form, "small_stone", lambda x, y, z: np.zeros(np.shape(x), bool)); H = []; g = S.get("grass"); S["cover"] = None
+    if isinstance(g, dict):          # high grass: the meadow under it in the same colours
+        miss = [k for k in ("height", "hexes") if not g.get(k)]; miss and contract.wrong("form.py: GROUND grass: %s missing" % ", ".join(miss)); h_ = sorted(g["hexes"], key=lambda c: hexa(c).sum()); S["cover"] = g; S["grass"] = tuple(g.get("paint") or [h_[round(v * (len(h_) - 1))] for v in (.3, .75, 1, 0, .5)])
     p = os.path.join(cut.WORK, "layout.json")
     if os.path.exists(p):
         for q in json.load(open(p, encoding="utf8"))["pieces"]:          # outlines of the houses
             j = os.path.join(G, q["piece"] + ".json"); j = json.load(open(j)) if os.path.exists(j) else {}
             if j.get("w") and j.get("in", True): s = q.get("size", 1); s = (s,) * 3 if np.isscalar(s) else s; t = math.radians(q.get("turn", 0)); c, n = math.cos(t), math.sin(t); H.append([(q["x"] + c * a - n * b, q["y"] + n * a + c * b) for a, b in ((-j["w"] / 2 * s[0], -j["d"] / 2 * s[1]), (j["w"] / 2 * s[0], -j["d"] / 2 * s[1]), (j["w"] / 2 * s[0], j["d"] / 2 * s[1]), (-j["w"] / 2 * s[0], j["d"] / 2 * s[1]))])
     S.setdefault("holes", H); D = form.DOMAIN
-    if "WIN" not in S: a = np.array([v for h in H for v in h]) if H else np.array([(D[0], D[2]), (D[1], D[3])], float); S["WIN"] = tuple(float(v) for v in (*(a.min(0) - 25).round(), *(a.max(0) + 25).round()))
-    WIN = S["WIN"]; S.setdefault("PPM", 16 if (WIN[2] - WIN[0]) * (WIN[3] - WIN[1]) < 30000 else 10); PPM = S["PPM"]; S.setdefault("FAR", (min(D[0], WIN[0]) - 220, max(D[1], WIN[2]) + 220, min(D[2], WIN[1]) - 220, max(D[3], WIN[3]) + 220))
+    if "WIN" not in S: a = np.array([v for h in H for v in h]) if H else np.array([(D[0], D[2]), (D[1], D[3])], float); WIN = tuple(float(v) for v in (*(a.min(0) - 25).round(), *(a.max(0) + 25).round()))
+    else: WIN = window(S["WIN"], np.mean([v for h in H for v in h], 0) if H else ((D[0] + D[1]) / 2, (D[2] + D[3]) / 2))
+    S["WIN"] = WIN; "FAR" in S and cut.box("GROUND FAR", S["FAR"]); S.setdefault("PPM", 16 if (WIN[2] - WIN[0]) * (WIN[3] - WIN[1]) < 30000 else 10); PPM = S["PPM"]; S.setdefault("FAR", (min(D[0], WIN[0]) - 220, max(D[1], WIN[2]) + 220, min(D[2], WIN[1]) - 220, max(D[3], WIN[3]) + 220))
     for k, v in dict(grass=("7f9049", "95a355", "a3a45b", "6c7f42", "8f964e"), earth=("b39a72", "bea67e", "9c855e"), bank="8f8672", patches=.13, foot_shade=(1.0, .30), rock="9a9284", field="c4a254", yards=[], lanes=[], ways=[], gravel_var=.10).items(): S.setdefault(k, v)
     if isinstance(S.get("stones"), dict) or "stones" not in S: S["stones"] = {**dict(box=(D[0], D[1], D[2], D[3]), n=4000, most=1100, big=2.2), **S.get("stones", {})}
     if SEA is not None: S["SEA"] = True
     m = lambda *h: "%02x%02x%02x" % tuple(int(v) for v in np.mean([hexa(c) for c in h], 0)); pv = S.get("pave") or {}; tex.make(G + "tex", rock=S["rock"], turf=S.get("turf", m(*S["grass"][:3])), scree=S["scree"][1] if S.get("scree") else S.get("sand", m(S["bank"], S["earth"][1])), flag=pv.get("hex", "c4b594"), dirt=S["earth"][0], rock_look=S.get("rock_look", "soft"), rock_contrast=S.get("rock_contrast", .5)); GAIN = {"rock": (1, 1, 1), "turf": (1, 1, 1), "stone": (1, 1, 1), **S.get("gain", {})}; return S
-PIC = {"near": "near.jpg", "flags": "tex/flag.png", "stones": "tex/scree.png", "rock": "tex/rock.png", "turf": "tex/turf.png", "snow": "tex/snow.png", "scree": "tex/scree.png", "sand": "tex/dirt.png", "water": None}
+def window(q, heart):
+    """WIN = (x0, x1, y0, y1) -> x0, y0, x1, y1 as used below; the order of older form.py files (x0, y0, x1, y1) is understood where only that one makes a square, or only that one holds the town's middle"""
+    try: a, b, c, d = [float(v) for v in q]
+    except (TypeError, ValueError): contract.wrong("form.py: GROUND WIN must be four numbers (x0, x1, y0, y1), it is %r" % (q,))
+    new, old = a < b and c < d, a < c and b < d; holds = lambda x0, x1, y0, y1: x0 < heart[0] < x1 and y0 < heart[1] < y1
+    if not (new or old): contract.wrong("form.py: GROUND WIN = (x0, x1, y0, y1) with x0 < x1 and y0 < y1; yours reads as x %g to %g, y %g to %g" % (a, b, c, d))
+    if new and not (old and holds(a, c, b, d) and not holds(a, b, c, d)): old and print("WIN read as x %g to %g, y %g to %g (x0, x1, y0, y1)" % (a, b, c, d)); return a, c, b, d
+    print("WIN stands in the OLD order (x0, y0, x1, y1): read as x %g to %g, y %g to %g; write WIN=(%g, %g, %g, %g)" % (a, c, b, d, a, c, b, d)); return a, b, c, d
+m_turf = lambda: "%02x%02x%02x" % tuple(int(v) for v in np.mean([hexa(c) for c in S["grass"][:3]], 0))          # the middle colour of the meadow
+PIC = {"apron": None, "grass": None, "near": "near.jpg", "flags": "tex/flag.png", "stones": "tex/scree.png", "rock": "tex/rock.png", "turf": "tex/turf.png", "snow": "tex/snow.png", "scree": "tex/scree.png", "sand": "tex/dirt.png", "water": None}
 def glb(name, P, UV, C=None, N=None, pic=None):
     """triangles P (n, 3, 3) in plan metres -> OUT/name.glb with its picture named beside it"""
     if N is None: N = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9; N = np.repeat(N[:, None], 3, 1)
@@ -41,7 +56,7 @@ def bil(A, x0, y0, st, x, y): u, v = np.clip((x - x0) / st, 0, A.shape[1] - 1.00
 _NZ = []
 def height(x, y): _NZ or _NZ.append(near()); x, y = np.asarray(x, float), np.asarray(y, float); k = (x > WIN[0]) & (x < WIN[2]) & (y > WIN[1]) & (y < WIN[3]); return np.where(k, bil(_NZ[0], WIN[0], WIN[1], .5, x, y), form.land(x, y) if not np.all(k) else 0)
 def sunk(X, Y, Z, fd): r = fd.at(fd.R, X, Y); g = fd.at(fd.G, X, Y); inb = (X > cut.X0) & (X < cut.X1) & (Y < cut.Y1) & (Y > cut.Y0); return Z - np.where(inb, 5.0 * r * np.sqrt(1 + np.minimum(g, 3) ** 2), 0)
-def grain(n, k): a = np.asarray(Image.open(G + "tex/" + n).convert("RGB"), np.float32); a = a / a.mean((0, 1)); return 1 + (a - 1) * k
+def grain(n, k): a = np.asarray(Image.open(G + "tex/" + n).convert("RGB"), np.float32); m = a.mean((0, 1)); a = a / m if m[0] <= m[1] * 1.08 else np.repeat(a.mean(-1, keepdims=True) / m.mean(), 3, 2); return 1 + (a - 1) * k
 def paint():
     """near.jpg: the meadow, streets and fields of WIN as one picture"""
     GRASS, DIRT = grain("turf.png", .8), grain("dirt.png", .8)
@@ -59,7 +74,9 @@ def paint():
     for y0 in range(0, h, 400):
         y1 = min(h, y0 + 400); X, Y = np.meshgrid(WIN[0] + (np.arange(w) + .5) / PPM, WIN[3] - (np.arange(y0, y1) + .5) / PPM); X, Y = X.astype(np.float32), Y.astype(np.float32); T = slice(y0, y1)
         def lo(f, L, s_): n = max(1, int(min(PPM, PPM * L / 9))); gx, gy = np.meshgrid(WIN[0] + (np.arange(w // n + 2)) * n / PPM, WIN[3] - (np.arange(y0 // n, y1 // n + 2)) * n / PPM); a = f(gx, gy, L, s_).astype(np.float32); return np.asarray(Image.fromarray(a).resize((a.shape[1] * n, a.shape[0] * n), Image.BILINEAR), np.float32)[y0 % n:y0 % n + y1 - y0, :w]
-        vq = lambda L, s_: lo(vn, L, s_); fq = lambda L, s_: lo(lambda x, y, l, q_: fb(x, y, l, q_, 2), L, s_); rag = lambda m, k=.55: np.clip((m[T] + (vq(1.7, 21) * .5 + vq(.5, 22) * .35) * .30 * k * 2 - .42) * 4.5, 0, 1)[..., None]; c1 = lambda a: np.clip(a, 0, 1)[..., None]
+        once = {}          # the same noise is asked for by every outline: reckoned once a strip
+        def vq(L, s_): return once[L, s_] if (L, s_) in once else once.setdefault((L, s_), lo(vn, L, s_))
+        fq = lambda L, s_: lo(lambda x, y, l, q_: fb(x, y, l, q_, 2), L, s_); rag = lambda m, k=.55: np.clip((m[T] + (vq(1.7, 21) * .5 + vq(.5, 22) * .35) * .30 * k * 2 - .42) * 4.5, 0, 1)[..., None]; c1 = lambda a: np.clip(a, 0, 1)[..., None]
         im = mix(gc[0], gc[1], c1(.5 + .42 * fq(13, 1) + .18 * vq(1.4, 5))); im = mix(im, gc[2], c1(vq(17, 7) * 2.2 - .5) * .6); im = mix(im, gc[3], c1(vq(7, 8) * 2.4 - .9) * .55); im = mix(im, gc[4], c1(vq(11, 17) * 2.5 - 1.2) * .5); g = np.ones(X.shape, np.float32)[..., None]; z, s_ = zz[T], slope[T]
         k = c1((s_ - .62 + .25 * vq(1.2, 31)) * 5); im = mix(im, hexa(S.get("bank", "5e5a4e")) * (1 + .16 * vq(.5, 33))[..., None], k); g = g * (1 - k)
         if scr is not None: k = c1(scr[T] * (1 + .5 * vq(3, 42)) * 1.5); im = mix(im, hexa(S["scree"][1]) * (1 + .2 * vq(.6, 43))[..., None], k); g = g * (1 - k)
@@ -175,28 +192,60 @@ def stones():
     if st.get("meadow"):
         bx, n, clear = st["meadow"]
         for i in range(n): x_, y_ = r.uniform(bx[0], bx[1]), r.uniform(bx[2], bx[3]); fd.at(fd.R, np.array(x_), np.array(y_)) < .4 and all(float(seg(np.array(x_), np.array(y_), [(v[0], v[1], 0) for v in l])[0]) > 2.6 for l in clear) and add(x_, y_, .16 * (1 - r.random()) ** -.6)
-    P, C, out = [], [], []
+    P, C, out = [], [], []; os.path.exists(G + "stones.glb") and os.remove(G + "stones.glb")
     for x_, y_, s, sink, w in L_:
         s = min(s, st.get("big", 2.8)); z = float(height(x_, y_)) + (.75 if w else 0)
         if S.get("SEA") and z < SEA - 2.2: continue
         T = boulder(r, s > .7) * s + np.array([x_, y_, (max(z, SEA - 1.2) if S.get("SEA") else z) + s * (.55 - sink)]); n_ = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); L2 = np.linalg.norm(n_, axis=1); T, n_, L2 = T[L2 > 1e-9], n_[L2 > 1e-9], L2[L2 > 1e-9]; bad = (n_ * (T.mean(1) - T.mean((0, 1)))).sum(1) < 0; T[bad] = T[bad][:, ::-1]; c = np.ones(T.shape) * r.uniform(.78, 1.18); c *= np.array([.52, .55, .50]) if w else np.where((T[..., 2:3] < .5 + SEA) & (y_ < S.get("shore_y", 1e9)), np.array([.52, .55, .50]), np.array([1.0, 1.0, .97])) if S.get("SEA") else 1; P.append(T); C.append(c); out.append([round(float(v), 2) for v in (x_, y_, z, s)])
+    if not P: json.dump([], open(G + "stones.json", "w")); print("no stones: of %d throws in box %s none fell under rock, in a fan or on a bank.  For stones in open grass: \"meadow\": ((x0, x1, y0, y1), how many, [lines kept clear])" % (n, tuple(b))); return
     P, C = np.concatenate(P), np.concatenate(C); n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9; a = np.abs(n).argmax(1); u = np.where((a == 0)[:, None], P[..., 1], P[..., 0]); v = np.where((a == 2)[:, None], P[..., 1], P[..., 2]); glb("stones", P, np.stack([u, -v], -1) / 9.0, C * np.array(GAIN["stone"])); json.dump(out, open(G + "stones.json", "w")); print(len(out), "stones")
 def water():
     """water.glb: the sea (node "sea", down to its shore) and the brooks as ribbons (node "brook"); the vertex colour goes from deep to foam"""
-    M, N = [], []; f = S["FAR"]; up = lambda P: np.repeat(np.repeat(np.array([[[0, 0, 1.0]]]), len(P), 0), 3, 1)
+    M, own = [], []; f = S["FAR"]; up = lambda P: np.repeat(np.repeat(np.array([[[0, 0, 1.0]]]), len(P), 0), 3, 1)
     if SEA is not None:
         X, Y = np.meshgrid(np.arange(f[0], f[1] + 4, 4.0), np.arange(f[2], f[3] + 4, 4.0)); D = SEA - form.land(X, Y); P = tri(X, Y, np.full(X.shape, SEA)); d = tri(D, D, D)[..., 0]; k = (d > -1.5).any(1); P, d = P[k], d[k]
-        if len(P): M.append(("sea", P, P[..., :2] / 8, np.clip(1 - np.abs(d - .3) / .8, 0, 1)))
+        if len(P): M.append(("sea", P, P[..., :2] / 8, np.clip(1 - np.abs(d - .3) / .8, 0, 1))); own.append(light.waters(getattr(form, "WATER", None)))
     for i, w in enumerate(WATERS):
         b = np.array([(*q[:4], q[4] if len(q) > 4 else .3) for q in w], float); e = b[:, :2]; t = np.gradient(e, axis=0)
         for _ in range(3): t[1:-1] = (t[:-2] + t[1:-1] * 2 + t[2:]) / 4
         t /= np.linalg.norm(t, axis=1, keepdims=True) + 1e-9; n = np.stack([-t[:, 1], t[:, 0]], 1) * b[:, 3:4]; A, B = np.c_[e + n, b[:, 2]], np.c_[e - n, b[:, 2]]; L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(b[:, :3], axis=0), axis=1))]; P, U, C = [], [], []
         for j in range(len(b) - 1):
             for q, uv, c in (((A[j], B[j], B[j + 1]), ((0, L[j]), (1, L[j]), (1, L[j + 1])), (j, j, j + 1)), ((A[j], B[j + 1], A[j + 1]), ((0, L[j]), (1, L[j + 1]), (0, L[j + 1])), (j, j + 1, j + 1))): P.append(q); U.append(uv); C.append([b[v, 4] for v in c])
-        P, U, C = np.array(P), np.array(U, float), np.array(C); bad = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])[:, 2] < 0; P[bad], U[bad], C[bad] = P[bad][:, ::-1], U[bad][:, ::-1], C[bad][:, ::-1]; M.append(("brook", P, U, C))
+        P, U, C = np.array(P), np.array(U, float), np.array(C); bad = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])[:, 2] < 0; P[bad], U[bad], C[bad] = P[bad][:, ::-1], U[bad][:, ::-1], C[bad][:, ::-1]; M.append(("brook", P, U, C)); own.append(light.waters(getattr(form, "WATER", None), i))
     if not M: os.path.exists(G + "water.glb") and os.remove(G + "water.glb"); return
-    sw = lambda a: np.stack([a[..., 0], a[..., 2], -a[..., 1]], -1); wd, wf = light.water_lin(); glbio.write(G + "water.glb", [(n + "_%d" % i, [(sw(P), sw(up(P)), U, C[..., None] * (wf - wd) + wd, 0)]) for i, (n, P, U, C) in enumerate(M)], [(n, i, None) for i, (n, *_) in enumerate(M)], [dict(name="water", image=None, double=True)])
-ALL = ["paint", "mesh", "flags", "rock", "stones", "water"]
+    sw = lambda a: np.stack([a[..., 0], a[..., 2], -a[..., 1]], -1); W_ = [light.water_lin(o) for o in own]; glbio.write(G + "water.glb", [(n + "_%d" % i, [(sw(P), sw(up(P)), U, C[..., None] * (W_[i][1] - W_[i][0]) + W_[i][0], i)]) for i, (n, P, U, C) in enumerate(M)], [(n, i, None) for i, (n, *_) in enumerate(M)], [dict(name="water", image=None, double=True, extras=o) for o in own])
+def grass():
+    """grass.glb: high grass in tufts of leaning blades, dense and bare by turns; both sides, lit like the ground it stands on"""
+    c = S["cover"]; os.path.exists(G + "grass.glb") and os.remove(G + "grass.glb")
+    if not c: return
+    r = np.random.default_rng(5); h0, den = float(c["height"]), float(c.get("density", 1.0)); x0, x1, y0, y1 = cut.box("GROUND grass box", c["box"]) if c.get("box") else (WIN[0], WIN[2], WIN[1], WIN[3]); most = 60000
+    if (x1 - x0) * (y1 - y0) * den > 2.2 * most: den = 2.2 * most / ((x1 - x0) * (y1 - y0)); print("grass: thinned to %.2f tufts a m2, more than %d tufts make every picture slow" % (den, most))
+    st = den ** -.5; x, y = [v.ravel() for v in np.meshgrid(np.arange(x0, x1, st), np.arange(y0, y1, st))]; x, y = x + r.uniform(-.5, .5, len(x)) * st, y + r.uniform(-.5, .5, len(x)) * st; p = np.clip(.42 + .85 * vn(x + 5 * vn(x, y, 17, 60), y * 2.1, 15, 61) + .5 * vn(x, y * 1.6, 4.5, 62), 0, 1); k = r.random(len(x)) < .10 + 1.1 * p; pv = S.get("pave") or {}
+    for q in list(getattr(form, "NOGRASS", [])) + S["holes"] + list(S.get("yards", [])) + list(S.get("fields", [])) + list(pv.get("polys", [])): k &= ~inside(x, y, q) if len(q) > 2 else True
+    for l, w in [(l, w / 2) for l, w in list(S.get("ways", [])) + list(S.get("lanes", []))] + list(pv.get("lines", [])): k &= seg(x, y, [(q[0], q[1], 0) for q in l])[0] > w + .25
+    for w in WATERS: d, _, t = seg(x, y, [(b[0], b[1], 0) for b in w]); k &= d > np.interp(t, range(len(w)), [b[3] for b in w]) + .3
+    x, y, p = x[k], y[k], p[k]; z = height(x, y); steep = np.hypot(height(x + .5, y) - height(x - .5, y), height(x, y + .5) - height(x, y - .5)); k = (steep < .9) & (z > (SEA + .4 if SEA is not None else -1e9)); x, y, z, p = x[k], y[k], z[k], p[k]
+    if not len(x): print("grass: no place for it (NOGRASS, houses and streets take all of its box)"); return
+    n, b = len(x), 5; X, Y, Z = [np.repeat(v[:, None], b, 1) for v in (x, y, z)]; u = lambda lo, hi: r.uniform(lo, hi, (n, b)); h = h0 * (.55 + .8 * p[:, None]) * u(.65, 1.2); a = np.radians(c.get("wind", 10)) + .8 * vn(x, y, 30, 63)[:, None] + u(-.5, .5); lean = h * u(.25, .75); X = X + u(-1, 1) * (.12 + .22 * h0); Y = Y + u(-1, 1) * (.12 + .22 * h0); t = u(-.9, .9); w = (.016 + .035 * h0) * u(.8, 1.4); foot = Z - .04
+    T = np.stack([np.stack([X - np.cos(t) * w, Y - np.sin(t) * w, foot], -1), np.stack([X + np.cos(t) * w, Y + np.sin(t) * w, foot], -1), np.stack([X + np.cos(a) * lean, Y + np.sin(a) * lean, Z + h], -1)], 2).reshape(-1, 3, 3)
+    H_ = np.array(sorted(c["hexes"], key=lambda v: hexa(v).sum())); i = np.clip((len(H_) * np.clip(.5 + .75 * vn(x, y, 9, 64)[:, None] + u(-.38, .38), 0, .999)).astype(int), 0, len(H_) - 1).ravel(); col = np.array([(light.paint(hexa(v), 1) / 255) ** 2.2 for v in H_])[i]; C = np.stack([col * .74, col * .74, np.minimum(col * 1.06, 1)], 1); N = np.broadcast_to(np.array([0, 0, 1.0]), (2 * len(T), 3, 3))
+    glb("grass", np.concatenate([T, T[:, ::-1]]), np.zeros((2 * len(T), 3, 2)), np.concatenate([C, C[:, ::-1]]), N); print("grass: %d tufts" % n)
+def backdrop():
+    """backdrop.glb: the ranges of BACKDROP, their light and snow painted in; apron.glb: the plain between the land of FAR and their feet"""
+    B = getattr(form, "BACKDROP", None); import backdrop as BD; [os.path.exists(f) and os.remove(f) for f in [G + "backdrop.glb", G + "backdrop.json", G + "apron.glb"] + glob.glob(G + "backdrop_*.jpg")]
+    if not B: return
+    R = BD.ranges(B, cut.WORK, G); sw = lambda a: np.stack([a[..., 0], a[..., 2], -a[..., 1]], -1).astype(np.float32); glbio.write(G + "backdrop.glb", [(n, [(sw(P), sw(N), U.astype(np.float32), np.ones(P.shape, np.float32), i)]) for i, (n, P, N, U, _) in enumerate(R)], [(n, i, None) for i, (n, *_) in enumerate(R)], [dict(name=n, image=f, unlit=True) for n, _, _, _, f in R])
+    f = S["FAR"]; st = 10.0; c = np.array([(f[0] + f[1]) / 2, (f[2] + f[3]) / 2]); X, Y = [np.linspace(f[i], f[i + 1], int((f[i + 1] - f[i]) / st) + 2) for i in (0, 2)]; e = np.concatenate([np.stack(np.broadcast_arrays(*q), -1)[:-1] for q in ((X, f[2]), (f[1], Y), (X[::-1], f[3]), (f[0], Y[::-1]))]); e = np.concatenate([e, e[:1]]); far = 1.12 * max(q["dist"] for q in B); d = e - c; o = c + d / np.linalg.norm(d, axis=1, keepdims=True) * max(far, 1.5 * np.linalg.norm(d, axis=1).max()); foot = float(np.mean([q.get("foot", 0) for q in B]))
+    t = np.array([0, .02, .05, .09, .15, .24, .38, .6, 1.0]); P = e + (o - e) * t[:, None, None]; Z = np.asarray(form.land(P[..., 0], P[..., 1]), float); w = ss(.0, .24, t)[:, None]; W_ = Z * (1 - w) + (foot + 2.5 * vn(P[..., 0], P[..., 1], 160, 77) * (t[:, None] < .9)) * w; W_[0] -= .05; Z = np.where(Z < SEA + .3, np.minimum(Z, SEA - 1.0), W_) if SEA is not None else W_
+    T = tri(P[..., 0], P[..., 1], Z); n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); T[n[:, 2] < 0] = T[n[:, 2] < 0][:, ::-1]; T = T[T[..., 2].max(1) > (SEA - .5 if SEA is not None else -1e9)]
+    if len(T): v = 1 + .12 * vn(T[..., 0], T[..., 1], 210, 78) + .07 * vn(T[..., 0], T[..., 1], 60, 79); glb("apron", T, T[..., :2] / 8.0, v[..., None] * (light.paint(hexa(S.get("turf") or m_turf()), 1) / 255) ** 2.2, np.broadcast_to(np.array([0, 0, 1.0]), T.shape))
+ALL = ["paint", "mesh", "flags", "rock", "stones", "water", "grass", "backdrop"]
 if __name__ == "__main__":
-    if len(sys.argv) < 2: sys.exit(__doc__)
-    setup(sys.argv[1]); bad = [a for a in sys.argv[2:] if a not in ALL]; bad and sys.exit("not known: %s   (one of %s)" % (bad, ALL)); [globals()[a]() for a in sys.argv[2:] or ALL]
+    import traceback, time
+    if len(sys.argv) < 2: sys.exit(print(__doc__) or 2)
+    want = sys.argv[2:] or ALL; bad = [a for a in want if a not in ALL]; bad and contract.wrong("not known: %s   (one of %s)" % (" ".join(bad), " ".join(ALL))); contract.tried(setup, sys.argv[1]); lost = []
+    [contract.gone(*glob.glob(G + n)) for a, n in (("paint", "near.jpg"), ("mesh", "near.glb"), ("mesh", "far_*.glb"), ("flags", "flags.glb"), ("rock", "rock_*.glb"), ("stones", "stones.glb"), ("water", "water.glb")) if a in want]
+    for a in want:
+        try: globals()[a]()
+        except Exception as e: q = traceback.extract_tb(e.__traceback__); q = [v for v in q if os.path.basename(v.filename) == "form.py"] or q; lost.append(a); print("%s FAILED: %s: %s   (%s line %d); the other parts go on" % (a, type(e).__name__, e, os.path.basename(q[-1].filename), q[-1].lineno), flush=True)
+    if lost: print("NOT MADE: " + ", ".join(lost)); sys.exit(1)

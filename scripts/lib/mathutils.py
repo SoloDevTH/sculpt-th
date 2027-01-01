@@ -1,4 +1,4 @@
-"""The few vectors and matrices the builder needs, so that pieces are built by plain Python (no Blender, no queue)."""
+"""The few vectors and matrices the builder needs, in plain Python.  (Not Blender's module of that name: this folder must come first in sys.path.)"""
 import math
 class Vector:
     __slots__ = ("v",)
