@@ -21,6 +21,8 @@ Python 3.9+, numpy, Pillow; nothing else. `python doctor.py` = is this computer 
 | `api.py [WORD]` | what the builder can do |
 | `lib/atlas.py town` | picture of materials, first of all (15 s) |
 | `lib/light.py HEX` | the paint that shows this colour |
+| `figure/fig.py net\|cut\|build\|look\|over\|turn\|glb` | people, busts, statues; wants Blender |
+| `figure/figtest.py` | the figure kit on a made-up bust |
 | `package_test.py` | after changes to this package |
 
 **Work folder**

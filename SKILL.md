@@ -1,6 +1,6 @@
 ---
 name: sculpt-from-reference
-description: Use when a house, town, castle, street, plant, rock, cliff, landscape or other lifeless 3D model has to be planned, built, corrected or judged against a reference picture (concept art, photo, sheet); when a model "is not like the drawing", when rounds of correction do not end, when a town comes out too wide or in the wrong places, when cliffs look like stacked boxes, or when sculpting eats too many tokens.
+description: Use when a house, town, castle, street, plant, rock, cliff, landscape or other lifeless 3D model, or a still figure (person, bust, statue, hero in armour, cape, long hair) has to be planned, built, corrected or judged against a reference picture (concept art, photo, sheet); when a model "is not like the drawing", when rounds of correction do not end, when a town comes out too wide or in the wrong places, when cliffs look like stacked boxes, or when sculpting eats too many tokens.
 ---
 
 # Sculpt from a reference
@@ -19,11 +19,12 @@ Read this page, then ONLY the row of your work, its pages in one call. If the pr
 | the same: its houses and walls | [buildings.md](buildings.md) + "Stage 2" of [town_build.md](town_build.md) | `api.py WORD` |
 | the same: put together, made alike | [town_build.md](town_build.md) + [judging.md](judging.md) | `town.py`, `place.py gate` |
 | "not like the drawing", compare, correct, hand in | [judging.md](judging.md) | form: `detail.py gate`; colour: `place.py colour` |
+| a person, bust, statue; armour, cape, hair exactly as drawn | [figure.md](figure.md) | `figure/fig.py net` |
 | the reference is missing, too small, contradicts itself, one wants it without its light | [drawings.md](drawings.md) | |
 
-`S` in all pages = the folder `scripts` beside this page; what each command does: `S/README.md`. Python with numpy and Pillow, nothing else; they write GLB, which Godot, Unity, Unreal, Blender and three.js read. First time on a machine `python S/doctor.py` (seconds); `python S/selftest.py` (minutes) only after changes to the scripts. Blender or an engine's own editor is just as good: then `S/place.py`, `S/fit.py` and the gates still hold, on pictures of YOUR renderer.
+`S` in all pages = the folder `scripts` beside this page; what each command does: `S/README.md`. Python with numpy and Pillow, nothing else (only the figure kit wants Blender); they write GLB, which Godot, Unity, Unreal, Blender and three.js read. First time on a machine `python S/doctor.py` (seconds); `python S/selftest.py` (minutes) only after changes to the scripts. Blender or an engine's own editor is just as good: then `S/place.py`, `S/fit.py` and the gates still hold, on pictures of YOUR renderer.
 
-Not covered: people and animals as heroes of a picture. As small figures (30 m and farther) `S/demo/shapes.py` has a man and a horse in several poses; mark them "small figure" in `parts.json`.
+Not covered: animals, monsters, anything that has to move. Small people in a town (30 m and farther): `S/demo/shapes.py` has a man and a horse in several poses, no figure kit wanted; mark them "small figure" in `parts.json`.
 
 ## Always
 - The numbers of these pages are measures and limits, not a look. Style, materials, colours, kinds of houses come from the drawing in hand and from the person who ordered it, never from a page, a demo or another town. Before the hand-in: what five things does a stranger see first, and who asked for them?

@@ -41,7 +41,7 @@ def content(bad):
 def calls(bad):
     env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "OPENBLAS_NUM_THREADS": "1"}; [env.pop(k, None) for k in ("KIT_SET", "PYTHONPATH")]
     with tempfile.TemporaryDirectory() as d:
-        for f in sorted(glob.glob(HERE + "/*.py")):
+        for f in sorted(glob.glob(HERE + "/*.py")) + [HERE + "/figure/fig.py"]:
             if os.path.basename(f) in NO_CALL: continue
             r = subprocess.run([sys.executable, f], cwd=d, env=env, capture_output=True, text=True, encoding="utf8", errors="replace"); o = r.stdout + r.stderr; n = os.path.basename(f)
             if "Traceback" in o: bad.append("%s without arguments: traceback (%s)" % (n, o.strip().splitlines()[-1][:120]))

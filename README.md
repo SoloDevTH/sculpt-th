@@ -12,10 +12,16 @@ A skill for [Claude Code](https://claude.com/claude-code): build towns, houses, 
 - **Colours without the light.** `place.py colour` takes sun and shadow out before it compares, so that only faults of the material count.
 - **Builders** for houses with rooms, town walls, gates, quays, cliffs as one skin, ground, and a renderer of its own. Output is GLB: Godot, Unity, Unreal, Blender, three.js.
 
-People, animals and monsters are not covered.
+- **Figures after one drawing.** `figure/`: body, armour, face, hair and cape from outlines traced in the drawing, built in Blender.
+
+![figure](docs/figure.jpg)
+
+*Left: the flat "drawing" of the made-up guard. The others: what the kit builds from its traced outlines.*
+
+Animals, monsters and anything that has to move are not covered.
 
 ## Install
-Python 3.9 or newer with `numpy` and `Pillow`. No engine, no Blender, no graphics card.
+Python 3.9 or newer with `numpy` and `Pillow`. No engine, no Blender, no graphics card. Only the figure kit wants [Blender](https://www.blender.org) 5.
 
 ```
 pip install numpy pillow
@@ -37,6 +43,7 @@ For one project only, clone into `<project>/.claude/skills/`. Then ask Claude Co
 | land, cliffs, water | [landscape.md](landscape.md) |
 | houses, walls, signs | [buildings.md](buildings.md) |
 | trees, plants, stones | [nature.md](nature.md) |
+| a person, bust or statue | [figure.md](figure.md) |
 | compare, correct, hand in | [judging.md](judging.md) |
 | order, mend and measure the drawing itself | [drawings.md](drawings.md) |
 | the tools | [scripts/README.md](scripts/README.md) |
